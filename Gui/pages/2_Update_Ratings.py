@@ -25,8 +25,9 @@ def tournament_label(t):
     dates = str(t["StartDate"])
     if t["EndDate"] != t["StartDate"]:
         dates += f" to {t['EndDate']}"
-    status = "rated" if t["Rated"] else "not rated yet"
-    return f"{t['TournamentName']}  ({dates})  ·  {t['TypeName'] or 'no match type'}  ·  {status}"
+    # No rated/not-rated status here: Streamlit doesn't always redraw a keyed
+    # picker's labels, so the status is shown separately under the picker.
+    return f"{t['TournamentName']}  ({dates})  ·  {t['TypeName'] or 'no match type'}"
 
 
 def matches_table(matches):
@@ -102,6 +103,7 @@ try:
                        format_func=lambda i: tournament_label(by_id[i]),
                        key="tournament_pick")
     chosen = by_id[tid]
+    st.caption("Status: **rated**" if chosen["Rated"] else "Status: **not rated yet**")
 
     # -----------------------------------------------------------------
     # Step 2: matches without a result

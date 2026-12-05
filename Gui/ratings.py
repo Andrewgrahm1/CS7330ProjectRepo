@@ -62,7 +62,8 @@ def list_tournaments(conn):
     cur = conn.cursor(dictionary=True)
     cur.execute("""
         SELECT t.TournamentID, t.TournamentName, t.StartDate, t.EndDate,
-               mt.TypeName, CAST(IFNULL(t.RatingStatus, 0) AS UNSIGNED) AS Rated
+               mt.TypeName,
+               CASE WHEN t.RatingStatus = 1 THEN 1 ELSE 0 END AS Rated
         FROM Tournament t
         LEFT JOIN MatchType mt ON mt.MatchTypeID = t.MatchTypeID
         ORDER BY t.StartDate DESC, t.TournamentName
