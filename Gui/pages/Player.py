@@ -1,7 +1,11 @@
 import streamlit as st
 from datetime import date
 #Update to reflect player registeration function name
-#from functions.player_functions import register_player
+from functions.player_functions import (
+    register_player,
+    register_existing_player,
+    get_player
+)
 
 st.title("Player Management")
 st.write("Register new players and manage player registration information.")
@@ -12,18 +16,23 @@ new_player_tab, registration_tab = st.tabs([
 ])
 
 with new_player_tab:
+
     st.header("Register a New Player")
-    st.write("Enter players personal info below")
+    st.write("Enter player's personal information below.")
 
     with st.form("new_player_form"):
+
         col1, col2 = st.columns(2)
+
         with col1:
             player_id = st.text_input(
-                "Player_ID",
+                "Player ID",
                 max_chars=8,
-                help = "Enter the players 8 didgit ID"
+                help="Enter the player's 8-digit ID"
             )
+
             first_name = st.text_input("First Name")
+
             gender = st.selectbox(
                 "Gender",
                 ["Select Gender", "Male", "Female", "Other"]
@@ -64,27 +73,48 @@ with new_player_tab:
             use_container_width=True
         )
 
-        if submitted:
+    if submitted:
 
-            if not player_id.isdigit() or len(player_id) != 8:
-                st.error("Player ID must contain exactly 8 digits.")
+        if not player_id.isdigit() or len(player_id) != 8:
+            st.error("Player ID must contain exactly 8 digits.")
 
-            elif not first_name or not last_name:
-                st.error("Please enter the player's first and last name.")
+        elif not first_name.strip() or not last_name.strip():
+            st.error("Please enter the player's first and last name.")
 
-            elif gender == "Select Gender":
-                st.error("Please select a gender.")
+        elif gender == "Select Gender":
+            st.error("Please select a gender.")
 
-            elif not city or not state:
-                st.error("Please enter the registration city and state.")
+        elif gender == "Other":
+            st.error("The database currently supports only Male or Female.")
 
-            else:
-                st.success("Player information is ready to be submitted.")
-                st.info("Database functionality will be connected later.")
+        elif not city.strip() or not state.strip():
+            st.error("Please enter the registration city and state.")
+
+        else:
+            try:
+                register_player(
+                    player_id,
+                    first_name.strip(),
+                    last_name.strip(),
+                    "M" if gender == "Male" else "F",
+                    birthdate,
+                    registration_year,
+                    city.strip(),
+                    state.strip()
+                )
+
+                st.success("Player registered successfully!")
+
+            except ValueError as e:
+                st.error(str(e))
+
+            except Exception as e:
+                st.error(f"Database error: {e}")
 
 with registration_tab:
 
     st.header("Add Previous Registration")
+
     st.write(
         "Enter registration information for a player "
         "who was already registered in a previous year."
@@ -112,7 +142,6 @@ with registration_tab:
 
         with col2:
             city = st.text_input("Registration City")
-
             state = st.text_input("Registration State")
 
         submitted = st.form_submit_button(
@@ -120,14 +149,27 @@ with registration_tab:
             use_container_width=True
         )
 
-        if submitted:
+    if submitted:
 
-            if not player_id.isdigit() or len(player_id) != 8:
-                st.error("Please enter a valid 8-digit Player ID.")
+        if not player_id.isdigit() or len(player_id) != 8:
+            st.error("Please enter a valid 8-digit Player ID.")
 
-            elif not city or not state:
-                st.error("Please enter the registration city and state.")
+        elif not city.strip() or not state.strip():
+            st.error("Please enter the registration city and state.")
 
-            else:
-                st.success("Player information is ready to be submitted.")
-                st.info("Database functionality will be connected later.")
+        else:
+            try:
+                register_existing_player(
+                    player_id,
+                    registration_year,
+                    city.strip(),
+                    state.strip()
+                )
+
+                st.success("Previous registration added successfully!")
+
+            except ValueError as e:
+                st.error(str(e))
+
+            except Exception as e:
+                st.error(f"Database error: {e}")

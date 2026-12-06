@@ -1,0 +1,209 @@
+
+from database import connect_db
+
+
+def search_tournaments(tournament_name=None, city=None, state=None):
+
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        sql = """
+            SELECT
+                t.TournamentID,
+                t.TournamentName,
+                t.StartDate,
+                t.EndDate,
+                t.City,
+                t.State,
+                t.Upper_Age,
+                t.Lower_Age,
+                t.GenderRestriction,
+                t.RatingStatus,
+                t.MatchTypeID,
+                mt.TypeName AS MatchType
+            FROM Tournament t
+            LEFT JOIN MatchType mt
+                ON t.MatchTypeID = mt.MatchTypeID
+        """
+
+        conditions = []
+        params = []
+
+        if tournament_name:
+            conditions.append("t.TournamentName LIKE %s")
+            params.append(f"%{tournament_name}%")
+
+        if city:
+            conditions.append("t.City LIKE %s")
+            params.append(f"%{city}%")
+
+        if state:
+            conditions.append("t.State LIKE %s")
+            params.append(f"%{state}%")
+
+        if not conditions:
+            raise ValueError("Enter at least one search criterion.")
+
+        sql += " WHERE " + " AND ".join(conditions)
+        sql += " ORDER BY t.StartDate DESC"
+
+        cursor.execute(sql, tuple(params))
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+
+
+def get_tournament_matches(tournament_id):
+
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        sql = """
+            SELECT
+                tm.MatchID,
+                tm.MatchOrder,
+                tm.MatchDate,
+                t.MatchTypeID,
+
+                tm.HomePlayer AS HomePlayerID,
+                CONCAT(h.FirstName, ' ', h.LastName) AS HomePlayerName,
+
+                tm.RoadPlayer AS RoadPlayerID,
+                CONCAT(r.FirstName, ' ', r.LastName) AS RoadPlayerName,
+
+                tm.HomePlayerScore,
+                tm.RoadPlayerScore
+
+            FROM TMatch tm
+
+            JOIN Tournament t
+                ON tm.TournamentID = t.TournamentID
+
+            JOIN Player h
+                ON tm.HomePlayer = h.ID
+
+            JOIN Player r
+                ON tm.RoadPlayer = r.ID
+
+            WHERE tm.TournamentID = %s
+
+            ORDER BY
+                tm.MatchOrder,
+                tm.MatchDate,
+                tm.MatchID
+        """
+
+        cursor.execute(sql, (tournament_id,))
+
+        return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# Calculate tournament standings
+def get_tournament_standings(tournament_id):
+
+    matches = get_tournament_matches(tournament_id)
+
+    if not matches:
+        return []
+
+    match_type_id = matches[0]["MatchTypeID"]
+
+    standings = {}
+
+    # Create an entry for every player in the tournament
+    for match in matches:
+
+        players = [
+            (match["HomePlayerID"], match["HomePlayerName"]),
+            (match["RoadPlayerID"], match["RoadPlayerName"])
+        ]
+
+        for player_id, player_name in players:
+
+            if player_id not in standings:
+                standings[player_id] = {
+                    "Player": player_name,
+                    "Wins": 0,
+                    "Ties": 0,
+                    "Losses": 0,
+                    "Points": 0,
+                    "Current Rating": 100
+                }
+
+        home_score = match["HomePlayerScore"]
+        road_score = match["RoadPlayerScore"]
+
+        # Ignore matches without results
+        if home_score is None or road_score is None:
+            continue
+
+        home_id = match["HomePlayerID"]
+        road_id = match["RoadPlayerID"]
+
+        if home_score > road_score:
+            standings[home_id]["Wins"] += 1
+            standings[home_id]["Points"] += 2
+            standings[road_id]["Losses"] += 1
+
+        elif home_score < road_score:
+            standings[road_id]["Wins"] += 1
+            standings[road_id]["Points"] += 2
+            standings[home_id]["Losses"] += 1
+
+        else:
+            standings[home_id]["Ties"] += 1
+            standings[road_id]["Ties"] += 1
+            standings[home_id]["Points"] += 1
+            standings[road_id]["Points"] += 1
+
+    # Retrieve current ratings for the tournament's match type
+    conn = connect_db()
+    cursor = conn.cursor(dictionary=True)
+
+    try:
+        player_ids = list(standings.keys())
+
+        placeholders = ", ".join(["%s"] * len(player_ids))
+
+        sql = f"""
+            SELECT PlayerID, Rating
+            FROM CurrentRating
+            WHERE MatchTypeID = %s
+            AND PlayerID IN ({placeholders})
+        """
+
+        cursor.execute(sql, (match_type_id, *player_ids))
+
+        ratings = cursor.fetchall()
+
+        for rating in ratings:
+            player_id = rating["PlayerID"]
+            standings[player_id]["Current Rating"] = rating["Rating"]
+
+    finally:
+        cursor.close()
+        conn.close()
+
+    # Sort by points, then current rating
+    results = list(standings.values())
+
+    results.sort(
+        key=lambda p: (
+            -p["Points"],
+            -p["Current Rating"],
+            p["Player"]
+        )
+    )
+
+    return results
