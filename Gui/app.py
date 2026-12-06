@@ -35,7 +35,18 @@ st.subheader("Application Status")
 col1, col2 = st.columns(2)
 
 with col1:
-    st.info("Database: Not Connected")
+    try:
+        connection = connect_db()
+
+        if connection.is_connected():
+            st.success("Database: Connected")
+        else:
+            st.error("Database: Disconnected")
+
+        connection.close()
+
+    except Exception:
+        st.error("Database: Disconnected")
 
 with col2:
     st.success("Application: Running")
