@@ -15,8 +15,6 @@ player_tab, match_tab, tournament_tab = st.tabs([
     "Tournament Search"
 ])
 
-
-
 with player_tab:
 
     st.header("Player Search")
