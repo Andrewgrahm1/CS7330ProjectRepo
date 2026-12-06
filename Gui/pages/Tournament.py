@@ -36,7 +36,7 @@ with create_tab:
 
     st.subheader("Match Types")
 
-    match_types = st.multiselect(
+    match_types = st.selectbox(
         "Select Match Types",
         ["Blitz", "Rapid", "Classical"],
         help="Select the match types offered by this tournament."
