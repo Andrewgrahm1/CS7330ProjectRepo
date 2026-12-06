@@ -1,11 +1,9 @@
-
 import streamlit as st
 from database import connect_db
 from database_reset import reset_database, hydration_files
 
 st.set_page_config(
     page_title="Database Application",
-    page_icon="🗄️",
     layout="wide"
 )
 
@@ -27,30 +25,66 @@ Use the navigation menu on the left to:
 - Run database queries
 """)
 
+if "db_status" not in st.session_state:
+    st.session_state.db_status = "not_tested"
+
+if "db_error" not in st.session_state:
+    st.session_state.db_error = ""
+
+
+def test_database_connection():
+    st.session_state.db_error = ""
+
+    try:
+        connection = connect_db()
+
+        try:
+            if connection.is_connected():
+                st.session_state.db_status = "connected"
+            else:
+                st.session_state.db_status = "failed"
+                st.session_state.db_error = "Connection is not active."
+        finally:
+            connection.close()
+
+    except Exception as e:
+        st.session_state.db_status = "failed"
+        st.session_state.db_error = str(e)
+
+
 st.subheader("Application Status")
 
 col1, col2 = st.columns(2)
 
 with col1:
-    st.info("Database: Not Connected")
+    if st.session_state.db_status == "connected":
+        st.success("Database: Connected")
+
+    elif st.session_state.db_status == "failed":
+        st.error("Database: Connection Failed")
+
+    else:
+        st.info("Database: Not Tested")
 
 with col2:
     st.success("Application: Running")
 
+
 st.subheader("Database Connection")
 
-if st.button("Test Database Connection"):
+st.button(
+    "Test Database Connection",
+    on_click=test_database_connection
+)
 
-    try:
-        connection = connect_db()
+if st.session_state.db_status == "connected":
+    st.success("Successfully connected to MySQL!")
 
-        if connection.is_connected():
-            st.success("Successfully connected to MySQL!")
-
-        connection.close()
-
-    except Exception as e:
-        st.error(f"Database connection failed: {e}")
+elif st.session_state.db_status == "failed":
+    st.error(
+        f"Database connection failed: "
+        f"{st.session_state.db_error}"
+    )
 
 st.divider()
 st.subheader("Reset Database")

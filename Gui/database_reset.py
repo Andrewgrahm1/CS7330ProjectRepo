@@ -9,7 +9,6 @@ from tempfile import mkdtemp
 
 DATABASE = "dbprog"
 DATA_DIR = Path(__file__).resolve().parent.parent / "DataHydration"
-# Guard against accidentally resetting only part of the known project snapshot.
 TABLES = ("Player", "MatchType", "Registered", "Tournament", "Directors",
           "CurrentRating", "TMatch", "RatingHistory")
 LOCK_NAME = "dbprog.project_reset"
@@ -27,10 +26,19 @@ def hydration_files(data_dir=DATA_DIR):
     folder = Path(data_dir)
     if not folder.is_dir():
         raise ValueError(f"Missing directory: {folder}")
-    files = {p.stem: p for p in folder.glob("*.csv") if p.is_file()}
-    missing = set(TABLES) - files.keys()
+    files = {
+        table: folder / f"{table}.csv"
+        for table in TABLES
+    }
+    missing = [
+        path.name
+        for path in files.values()
+        if not path.is_file()
+    ]
     if missing:
-        raise ValueError("Missing CSV files: " + ", ".join(t + ".csv" for t in sorted(missing)))
+        raise ValueError(
+            "Missing CSV files: " + ", ".join(missing)
+        )
     return files
 
 

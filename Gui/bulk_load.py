@@ -42,7 +42,12 @@ def read_file(uploaded_file):
             continue
         if len(row) != len(headers):
             raise ValueError(f"Row {row_number} does not match the header length.")
-        rows.append(tuple(None if value == "" else value for value in row))
+        rows.append(tuple(
+            None if value is None or value == "" or
+            (isinstance(value, str) and value.upper() == "NULL")
+            else value
+            for value in row
+        ))
 
     if not rows:
         raise ValueError("The file contains no data rows.")
