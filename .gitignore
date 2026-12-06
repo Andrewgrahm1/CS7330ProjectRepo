@@ -8,3 +8,13 @@ venv/
 
 .env
 config.ini
+
+/Backups/
+
+.DS_Store
+Thumbs.db
+
+.vscode/
+.idea/
+
+.pytest_cache/

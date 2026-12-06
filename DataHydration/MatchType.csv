@@ -1,0 +1,29 @@
+MatchTypeID,TypeName
+1,Classical
+2,Rapid
+3,Blitz
+4,Bullet
+5,"Online Rapid"
+6,"Online Blitz"
+7,"Team Classical"
+8,"Team Rapid"
+9,"Swiss Classical"
+10,"Swiss Rapid"
+11,"Round Robin"
+12,Knockout
+13,"Arena Blitz"
+14,Correspondence
+15,Simultaneous
+16,Exhibition
+17,"Junior Classical"
+18,"Junior Rapid"
+19,"Women Classical"
+20,"Women Rapid"
+21,"Open Classical"
+22,"Open Rapid"
+23,"Open Blitz"
+24,Championship
+25,Qualifier
+101,Blitz
+102,Rapid
+103,Classical
