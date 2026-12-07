@@ -1,6 +1,22 @@
-
 from database import connect_db
 
+def get_tournament_names():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT DISTINCT TournamentName
+            FROM dbprog.Tournament
+            ORDER BY TournamentName
+        """)
+
+        return [row[0] for row in cursor.fetchall()]
+
+    finally:
+        cursor.close()
+        connection.close()
 
 def search_tournaments(tournament_name=None, city=None, state=None):
 

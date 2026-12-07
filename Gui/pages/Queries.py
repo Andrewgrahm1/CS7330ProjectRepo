@@ -1,9 +1,10 @@
-import streamlit as st 
+import streamlit as st
 from functions.player_functions import get_player
 from functions.query_functions import (
     search_tournaments,
     get_tournament_matches,
-    get_tournament_standings
+    get_tournament_standings,
+    get_tournament_names
 )
 
 st.title("Database Queries")
@@ -16,9 +17,7 @@ player_tab, match_tab, tournament_tab = st.tabs([
 ])
 
 with player_tab:
-
     st.header("Player Search")
-
     st.write("Search using a Player ID, name, or both.")
 
     col1, col2 = st.columns(2)
@@ -30,6 +29,7 @@ with player_tab:
         player_name = st.text_input("Player Name")
 
     if st.button("Search Player", use_container_width=True):
+        st.session_state["player_search_results"] = []
 
         if not player_id and not player_name.strip():
             st.warning("Please enter a Player ID or Player Name.")
@@ -40,8 +40,8 @@ with player_tab:
         else:
             try:
                 results = get_player(
-                    player_id=player_id if player_id else None,
-                    player_name=player_name.strip() if player_name.strip() else None
+                    player_id=player_id or None,
+                    player_name=player_name.strip() or None
                 )
 
                 # Remove duplicate entries caused by registration history
@@ -61,37 +61,35 @@ with player_tab:
                 st.error(f"Database error: {e}")
 
     # Display search results after the search button is clicked
-    results = st.session_state.get("player_search_results", [])
+    player_results = st.session_state.get("player_search_results", [])
 
-    if results:
-
-        if len(results) > 1:
-
+    if player_results:
+        if len(player_results) > 1:
             st.subheader("Matching Players")
 
-            selected_id = st.selectbox(
+            selected_player_id = st.selectbox(
                 "Select the correct player",
-                options=[p["ID"] for p in results],
+                options=[p["ID"] for p in player_results],
                 format_func=lambda pid: next(
                     f'{p["FirstName"]} {p["LastName"]} ({p["ID"]})'
-                    for p in results if p["ID"] == pid
+                    for p in player_results if p["ID"] == pid
                 )
             )
-
         else:
-            selected_id = results[0]["ID"]
+            selected_player_id = player_results[0]["ID"]
 
         # Retrieve the selected player's complete registration history
-        players = get_player(player_id=selected_id)
+        try:
+            players = get_player(player_id=selected_player_id)
+        except Exception as e:
+            players = []
+            st.error(f"Could not retrieve player information: {e}")
 
         if players:
-
             player = players[0]
 
             st.success("Player found!")
-
             st.divider()
-
             st.subheader("Player Information")
 
             col1, col2 = st.columns(2)
@@ -123,7 +121,6 @@ with player_tab:
             )
 
     st.divider()
-
     st.subheader("Player Ratings")
     st.info("Current ratings will be implemented next.")
 
@@ -133,10 +130,9 @@ with player_tab:
     st.subheader("Historical Ratings")
     st.info("Monthly historical ratings will be implemented later.")
 
+
 with match_tab:
-
     st.header("Head-to-Head Match Search")
-
     st.write("Find all matches played between two players.")
 
     col1, col2 = st.columns(2)
@@ -148,7 +144,6 @@ with match_tab:
         player2_id = st.text_input("Second Player ID")
 
     if st.button("Search Matches", use_container_width=True):
-
         if not player1_id or not player2_id:
             st.warning("Please enter both Player IDs.")
 
@@ -159,23 +154,32 @@ with match_tab:
             st.info("Head-to-head matches will be retrieved from the database.")
 
     st.divider()
-
     st.subheader("Match History")
 
     st.write(
         "All matches between these players will appear here in chronological order."
     )
-
     st.write("Matches without results will also be included.")
 
 
 with tournament_tab:
-
     st.header("Tournament Search")
-
     st.write("Search for tournaments using their identifying information.")
 
-    tournament_name = st.text_input("Tournament Name")
+    # Retrieve available tournament names for autocomplete
+    try:
+        tournament_names = get_tournament_names()
+    except Exception as e:
+        tournament_names = []
+        st.error(f"Could not retrieve tournament names: {e}")
+
+    tournament_name = st.selectbox(
+        "Tournament Name",
+        options=tournament_names,
+        index=None,
+        placeholder="Start typing a tournament name...",
+        help="Search for a tournament by typing its name."
+    )
 
     col1, col2 = st.columns(2)
 
@@ -189,14 +193,15 @@ with tournament_tab:
     show_standings = st.checkbox("Display Tournament Standings")
 
     if st.button("Search Tournaments", use_container_width=True):
+        st.session_state["tournament_results"] = []
 
-        if not tournament_name and not city and not state:
+        if not tournament_name and not city.strip() and not state.strip():
             st.warning("Please enter at least one search criterion.")
 
         else:
             try:
                 results = search_tournaments(
-                    tournament_name=tournament_name.strip() or None,
+                    tournament_name=tournament_name,
                     city=city.strip() or None,
                     state=state.strip() or None
                 )
@@ -209,29 +214,27 @@ with tournament_tab:
             except Exception as e:
                 st.error(f"Database error: {e}")
 
-    results = st.session_state.get("tournament_results", [])
+    tournament_results = st.session_state.get("tournament_results", [])
 
-    if results:
-
+    if tournament_results:
         st.subheader("Matching Tournaments")
 
-        if len(results) > 1:
-
-            selected_id = st.selectbox(
+        if len(tournament_results) > 1:
+            selected_tournament_id = st.selectbox(
                 "Select Tournament",
-                options=[t["TournamentID"] for t in results],
+                options=[t["TournamentID"] for t in tournament_results],
                 format_func=lambda tid: next(
                     f'{t["TournamentName"]} - {t["StartDate"]} - '
                     f'{t["City"]}, {t["State"]}'
-                    for t in results if t["TournamentID"] == tid
+                    for t in tournament_results if t["TournamentID"] == tid
                 )
             )
-
         else:
-            selected_id = results[0]["TournamentID"]
+            selected_tournament_id = tournament_results[0]["TournamentID"]
 
         tournament = next(
-            t for t in results if t["TournamentID"] == selected_id
+            t for t in tournament_results
+            if t["TournamentID"] == selected_tournament_id
         )
 
         st.subheader(tournament["TournamentName"])
@@ -250,55 +253,52 @@ with tournament_tab:
 
         st.divider()
 
-        
-    if show_matches:
+        # Only retrieve matches after a tournament has been selected
+        if show_matches:
+            st.subheader("Tournament Matches")
 
-        st.subheader("Tournament Matches")
+            try:
+                matches = get_tournament_matches(selected_tournament_id)
 
-        try:
-            matches = get_tournament_matches(selected_id)
+                if matches:
+                    display_matches = [
+                        {
+                            "Match Order": match["MatchOrder"],
+                            "Date": match["MatchDate"],
+                            "Home Player": match["HomePlayerName"],
+                            "Home Score": match["HomePlayerScore"],
+                            "Road Player": match["RoadPlayerName"],
+                            "Road Score": match["RoadPlayerScore"]
+                        }
+                        for match in matches
+                    ]
 
-            if matches:
+                    st.dataframe(
+                        display_matches,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info("This tournament has no matches yet.")
 
-                display_matches = [
-                    {
-                        "Match Order": match["MatchOrder"],
-                        "Date": match["MatchDate"],
-                        "Home Player": match["HomePlayerName"],
-                        "Home Score": match["HomePlayerScore"],
-                        "Road Player": match["RoadPlayerName"],
-                        "Road Score": match["RoadPlayerScore"]
-                    }
-                    for match in matches
-                ]
+            except Exception as e:
+                st.error(f"Could not retrieve matches: {e}")
 
-                st.dataframe(
-                    display_matches,
-                    use_container_width=True,
-                    hide_index=True
-                )
+        # Only retrieve standings after a tournament has been selected
+        if show_standings:
+            st.subheader("Tournament Standings")
 
-            else:
-                st.info("This tournament has no matches yet.")
+            try:
+                standings = get_tournament_standings(selected_tournament_id)
 
-        except Exception as e:
-            st.error(f"Could not retrieve matches: {e}")
+                if standings:
+                    st.dataframe(
+                        standings,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info("No standings available yet.")
 
-
-    if show_standings:
-        st.subheader("Tournament Standings")
-
-        try:
-            standings = get_tournament_standings(selected_id)
-
-            if standings:
-                st.dataframe(
-                    standings,
-                    use_container_width=True,
-                    hide_index=True
-                )
-            else:
-                st.info("No standings available yet.")
-
-        except Exception as e:
-            st.error(f"Could not retrieve standings: {e}")
+            except Exception as e:
+                st.error(f"Could not retrieve standings: {e}")
