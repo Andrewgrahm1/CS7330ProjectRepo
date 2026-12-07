@@ -12,6 +12,7 @@ from functions.query_functions import (
 )
 from functions.tournament_functions import (
     assign_tournament_director,
+    create_match_type,
     create_tournament,
     get_match_types,
     get_tournament_directors,
@@ -22,8 +23,8 @@ from functions.tournament_functions import (
 st.title("Tournament Management")
 st.write("Create and manage chess tournaments.")
 
-search_tab, create_tab, directors_tab = st.tabs(
-    ["Tournament Search", "Create Tournament", "Assign Directors"]
+search_tab, create_tab, directors_tab, match_types_tab = st.tabs(
+    ["Tournament Search", "Create Tournament", "Assign Directors", "Match Types"]
 )
 
 with search_tab:
@@ -441,3 +442,42 @@ with directors_tab:
                     st.dataframe(directors, width="stretch", hide_index=True)
                 else:
                     st.info("No directors have been assigned to this tournament.")
+
+with match_types_tab:
+    st.header("Match Types")
+
+    try:
+        current_match_types = get_match_types()
+    except Exception:
+        logging.getLogger(__name__).exception("Could not load match types")
+        st.error("Could not load the current match types.")
+    else:
+        if current_match_types:
+            st.dataframe(
+                [{"Match Type": row["TypeName"]} for row in current_match_types],
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.info("No match types are set up yet.")
+
+    if confirmation := st.session_state.pop("match_type_created", None):
+        st.success(confirmation)
+
+    with st.form("create_match_type_form"):
+        type_name = st.text_input("New Match Type Name", max_chars=100)
+        submitted_type = st.form_submit_button("Create Match Type", width="stretch")
+
+    if submitted_type:
+        try:
+            player_count = create_match_type(type_name)
+        except ValueError as error:
+            st.error(str(error))
+        except Exception:
+            logging.getLogger(__name__).exception("Could not create match type")
+            st.error("Could not create the match type. Check the Streamlit terminal.")
+        else:
+            st.session_state["match_type_created"] = (
+                f"{type_name.strip()} created. Starting ratings added for {player_count} players."
+            )
+            st.rerun()

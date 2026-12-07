@@ -1,5 +1,6 @@
 from database import connect_db
 from functions.helper_functions import normalize_state
+from functions.tournament_functions import lock_rating_catalog
 import mysql.connector
 
 def register_player(player_id, first_name, last_name,
@@ -7,6 +8,7 @@ def register_player(player_id, first_name, last_name,
     conn = connect_db()
     cursor = conn.cursor()
     try:
+        lock_rating_catalog(cursor)
         sql_player = """
             INSERT INTO Player
             (ID, FirstName, LastName, Gender, Birthday)
@@ -162,7 +164,6 @@ def get_player(player_id=None,player_name = None):
         cursor.close()
         conn.close()
 
-
 def update_registration_location(player_id, year, city, state, original_location):
     city = city.strip()
     state = normalize_state(state)
@@ -189,7 +190,6 @@ def update_registration_location(player_id, year, city, state, original_location
                 "UPDATE Registered SET City = %s, State = %s WHERE ID = %s AND Year = %s",
                 (city, state, player_id, str(year)),
             )
-
         conn.commit()
 
     except Exception:
