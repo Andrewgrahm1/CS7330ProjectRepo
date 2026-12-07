@@ -1,4 +1,5 @@
-import streamlit as st
+import streamlit as st 
+import pandas as pd
 from functions.player_functions import get_player
 from functions.query_functions import (
     search_tournaments,
@@ -6,6 +7,10 @@ from functions.query_functions import (
     get_tournament_standings,
     get_tournament_names,
     get_tournament_locations
+    get_player_ratings,
+    get_player_match_statistics,
+    get_player_rating_history,
+    get_head_to_head_matches
 )
 
 st.title("Database Queries")
@@ -27,7 +32,7 @@ with player_tab:
         player_id = st.text_input("Player ID", max_chars=8)
 
     with col2:
-        player_name = st.text_input("Player Name")
+        player_name = st.text_input("Player Name (First and Last)")
 
     if st.button("Search Player", use_container_width=True):
         st.session_state["player_search_results"] = []
@@ -91,6 +96,11 @@ with player_tab:
 
             st.success("Player found!")
             st.divider()
+
+            # -------------------------
+            # PLAYER INFORMATION
+            # -------------------------
+
             st.subheader("Player Information")
 
             col1, col2 = st.columns(2)
@@ -103,6 +113,10 @@ with player_tab:
             with col2:
                 st.write(f'**Gender:** {player["Gender"]}')
                 st.write(f'**Birthday:** {player["Birthday"]}')
+
+            # -------------------------
+            # REGISTRATION HISTORY
+            # -------------------------
 
             st.subheader("Registration History")
 
@@ -121,15 +135,90 @@ with player_tab:
                 hide_index=True
             )
 
-    st.divider()
-    st.subheader("Player Ratings")
-    st.info("Current ratings will be implemented next.")
+            st.divider()
 
-    st.subheader("Match Statistics")
-    st.info("Match statistics will be implemented next.")
+            # -------------------------
+            # PLAYER RATINGS
+            # -------------------------
 
-    st.subheader("Historical Ratings")
-    st.info("Monthly historical ratings will be implemented later.")
+            st.subheader("Player Ratings")
+
+            try:
+                ratings = get_player_ratings(selected_id)
+
+                if ratings:
+                    st.dataframe(
+                        ratings,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+                else:
+                    st.info("No player ratings available.")
+
+            except Exception as e:
+                st.error(f"Could not retrieve player ratings: {e}")
+
+            st.divider()
+
+            # -------------------------
+            # MATCH STATISTICS
+            # -------------------------
+
+            st.subheader("Match Statistics")
+
+            try:
+                stats = get_player_match_statistics(selected_id)
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric("Total Matches", stats["TotalMatches"])
+                col2.metric("Completed", stats["CompletedMatches"])
+                col3.metric("Incomplete", stats["IncompleteMatches"])
+
+                col1, col2, col3 = st.columns(3)
+
+                col1.metric("Wins", stats["Wins"])
+                col2.metric("Ties", stats["Ties"])
+                col3.metric("Losses", stats["Losses"])
+
+            except Exception as e:
+                st.error(f"Could not retrieve match statistics: {e}")
+
+            st.divider()
+
+            # -------------------------
+            # HISTORICAL RATINGS
+            # -------------------------
+
+            st.subheader("Historical Ratings")
+
+            try:
+                history = get_player_rating_history(selected_id)
+
+                if history:
+
+                    history_df = pd.DataFrame(history)
+
+                    # Display historical rating chart
+                    chart_df = history_df.set_index("Month")
+
+                    st.line_chart(chart_df)
+
+                    # Display historical rating table
+                    st.write("Monthly Rating History")
+
+                    st.dataframe(
+                        history_df,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                else:
+                    st.info("No historical rating information available.")
+
+            except Exception as e:
+                st.error(f"Could not retrieve historical ratings: {e}")
+
 
 
 with match_tab:
@@ -139,28 +228,115 @@ with match_tab:
     col1, col2 = st.columns(2)
 
     with col1:
-        player1_id = st.text_input("First Player ID")
+        player1_id = st.text_input(
+            "First Player ID",
+            max_chars=8,
+            key="head_to_head_player1"
+        )
 
     with col2:
-        player2_id = st.text_input("Second Player ID")
+        player2_id = st.text_input(
+            "Second Player ID",
+            max_chars=8,
+            key="head_to_head_player2"
+        )
 
     if st.button("Search Matches", use_container_width=True):
         if not player1_id or not player2_id:
             st.warning("Please enter both Player IDs.")
 
+        elif (
+            not player1_id.isdigit()
+            or len(player1_id) != 8
+            or not player2_id.isdigit()
+            or len(player2_id) != 8
+        ):
+            st.error("Both Player IDs must contain exactly 8 digits.")
+
         elif player1_id == player2_id:
             st.error("Please enter two different Player IDs.")
 
         else:
-            st.info("Head-to-head matches will be retrieved from the database.")
+            try:
+                matches = get_head_to_head_matches(
+                    player1_id,
+                    player2_id
+                )
 
-    st.divider()
-    st.subheader("Match History")
+                if matches:
 
-    st.write(
-        "All matches between these players will appear here in chronological order."
-    )
-    st.write("Matches without results will also be included.")
+                    st.subheader("Match History")
+
+                    player1_name = next(
+                        (
+                            m["HomePlayer"]
+                            for m in matches
+                            if m["HomePlayerID"] == player1_id
+                        ),
+                        next(
+                            (
+                                m["RoadPlayer"]
+                                for m in matches
+                                if m["RoadPlayerID"] == player1_id
+                            ),
+                            player1_id
+                        )
+                    )
+
+                    player2_name = next(
+                        (
+                            m["HomePlayer"]
+                            for m in matches
+                            if m["HomePlayerID"] == player2_id
+                        ),
+                        next(
+                            (
+                                m["RoadPlayer"]
+                                for m in matches
+                                if m["RoadPlayerID"] == player2_id
+                            ),
+                            player2_id
+                        )
+                    )
+
+                    st.write(f"**{player1_name} vs. {player2_name}**")
+
+                    completed = sum(
+                        1 for m in matches
+                        if m["Result"] != "Incomplete"
+                    )
+
+                    incomplete = len(matches) - completed
+
+                    col1, col2, col3 = st.columns(3)
+
+                    col1.metric("Total Matches", len(matches))
+                    col2.metric("Completed", completed)
+                    col3.metric("Incomplete", incomplete)
+
+                    display_matches = [
+                        {
+                            "Date": m["MatchDate"],
+                            "Tournament": m["TournamentName"],
+                            "Match Type": m["MatchType"],
+                            "Home Player": m["HomePlayer"],
+                            "Road Player": m["RoadPlayer"],
+                            "Result": m["Result"]
+                        }
+                        for m in matches
+                    ]
+
+                    st.dataframe(
+                        display_matches,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                else:
+                    st.info("No matches found between these two players.")
+
+            except Exception as e:
+                st.error(f"Could not retrieve matches: {e}")
 
 
 with tournament_tab:
