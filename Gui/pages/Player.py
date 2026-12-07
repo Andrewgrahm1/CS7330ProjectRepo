@@ -24,7 +24,7 @@ player_tab, new_player_tab, reregister_tab, registration_tab = st.tabs([
     "Player Search",
     "Register New Player",
     "Re-register",
-    "Previous Registration",
+    "Add Registration",
 ])
 
 with player_tab:
@@ -301,11 +301,11 @@ with new_player_tab:
                 st.error(f"Database error: {e}")
 
 with registration_tab:
-    st.header("Add Previous Registration")
+    st.header("Add Registration")
 
     st.write(
-        "Enter registration information for a player "
-        "who was already been registered in a previous year."
+        "Enter registration information for a previous "
+        "or returning player."
     )
 
     with st.form("previous_registration_form"):

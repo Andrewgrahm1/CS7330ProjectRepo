@@ -1,6 +1,5 @@
-
 from database import connect_db
-
+from functions.helper_functions import display_state, normalize_state
 
 def add_match(tournament_id, home_player, road_player, match_date,
               home_score=None, road_score=None):
@@ -15,39 +14,124 @@ def add_match(tournament_id, home_player, road_player, match_date,
     cursor = conn.cursor(dictionary=True)
 
     try:
-        # Check that the tournament exists
+        conn.start_transaction()
         cursor.execute(
-            "SELECT TournamentID FROM Tournament WHERE TournamentID = %s",
+            """
+            SELECT StartDate, EndDate, Lower_Age, Upper_Age, GenderRestriction, StateRestriction
+            FROM Tournament WHERE TournamentID = %s FOR UPDATE
+            """,
             (tournament_id,)
         )
 
-        if not cursor.fetchone():
+        tournament = cursor.fetchone()
+        if tournament is None:
             raise ValueError("Tournament not found.")
 
-        # Check that both players exist
+        start_date = tournament["StartDate"]
+        end_date = tournament["EndDate"]
+        if match_date is None or not start_date <= match_date <= end_date:
+            raise ValueError(f"Match Date must be from {start_date} through {end_date}.")
+
         cursor.execute(
-            "SELECT ID FROM Player WHERE ID IN (%s, %s)",
+            "SELECT ID, Birthday, Gender FROM Player WHERE ID IN (%s, %s) FOR SHARE",
             (home_player, road_player)
         )
 
-        existing_players = cursor.fetchall()
+        players = {row["ID"]: row for row in cursor.fetchall()}
+        missing_home = home_player not in players
+        missing_road = road_player not in players
 
-        if len(existing_players) != 2:
-            raise ValueError("One or both Player IDs do not exist.")
+        if missing_home and missing_road:
+            raise ValueError("Home Player ID and Road Player ID do not exist.")
+        if missing_home:
+            raise ValueError("Home Player ID does not exist.")
+        if missing_road:
+            raise ValueError("Road Player ID does not exist.")
 
-        # Find the next match order for this tournament
+        match_year = f"{match_date.year:04d}"
+        cursor.execute(
+            """
+            SELECT ID, State FROM Registered
+            WHERE ID IN (%s, %s) AND `Year` = %s
+            FOR SHARE
+            """,
+            (home_player, road_player, match_year),
+        )
+        registration_states = {row["ID"]: row["State"] for row in cursor.fetchall()}
+        missing_home_registration = home_player not in registration_states
+        missing_road_registration = road_player not in registration_states
+
+        if missing_home_registration and missing_road_registration:
+            raise ValueError(f"Home Player and Road Player are not registered for {match_year}.")
+        if missing_home_registration:
+            raise ValueError(f"Home Player is not registered for {match_year}.")
+        if missing_road_registration:
+            raise ValueError(f"Road Player is not registered for {match_year}.")
+
+        min_age = tournament["Lower_Age"]
+        max_age = tournament["Upper_Age"]
+        if min_age is not None or max_age is not None:
+            age_errors = []
+            for role, player_id in (("Home Player", home_player), ("Road Player", road_player)):
+                birthday = players[player_id]["Birthday"]
+                age = start_date.year - birthday.year - (
+                    (start_date.month, start_date.day) < (birthday.month, birthday.day)
+                )
+
+                if min_age is not None and age < min_age:
+                    age_errors.append(f"{role} is {age} and must be at least {min_age}.")
+                elif max_age is not None and age > max_age:
+                    age_errors.append(f"{role} is {age} and must be at most {max_age}.")
+
+            if age_errors:
+                raise ValueError(
+                    f"Age requirements on the tournament start date ({start_date}): "
+                    + " ".join(age_errors)
+                )
+
+        gender_restriction = tournament["GenderRestriction"]
+        if gender_restriction is not None:
+            required_gender = gender_restriction.upper()
+            ineligible_players = [
+                role
+                for role, player_id in (("Home Player", home_player), ("Road Player", road_player))
+                if players[player_id]["Gender"].upper() != required_gender
+            ]
+            if ineligible_players:
+                roles = " and ".join(ineligible_players)
+                gender_label = {"M": "Male", "F": "Female"}[required_gender]
+                raise ValueError(f"Tournament gender requirement ({gender_label}) not met by {roles}.")
+
+        state_restriction = tournament["StateRestriction"]
+        if state_restriction is not None:
+            required_state = normalize_state(state_restriction)
+            ineligible_players = []
+            for role, player_id in (("Home Player", home_player), ("Road Player", road_player)):
+                try:
+                    player_state = normalize_state(registration_states[player_id])
+                except ValueError:
+                    player_state = None
+                if player_state != required_state:
+                    ineligible_players.append(role)
+
+            if ineligible_players:
+                roles = " and ".join(ineligible_players)
+                state_name = display_state(required_state)
+                raise ValueError(
+                    f"Registration in {state_name} is required for {match_year}. "
+                    f"State requirement not met by {roles}."
+                )
+
         cursor.execute(
             """
             SELECT COALESCE(MAX(MatchOrder), 0) + 1 AS NextOrder
             FROM TMatch
             WHERE TournamentID = %s
             """,
-            (tournament_id,)
+            (tournament_id,),
         )
-
         match_order = cursor.fetchone()["NextOrder"]
 
-        # Insert the match
         cursor.execute(
             """
             INSERT INTO TMatch (
@@ -82,7 +166,6 @@ def add_match(tournament_id, home_player, road_player, match_date,
     finally:
         cursor.close()
         conn.close()
-
 
 def get_tournament_matches(tournament_id):
     conn = connect_db()
@@ -173,7 +256,6 @@ def update_match_result(match_id, home_score, road_score):
     cursor = conn.cursor()
 
     try:
-        # Only update a match that is still incomplete
         cursor.execute(
             """
             SELECT MatchID
