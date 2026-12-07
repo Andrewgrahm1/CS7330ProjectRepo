@@ -20,7 +20,6 @@ def get_tournaments():
                 ON t.MatchTypeID = mt.MatchTypeID
             ORDER BY t.StartDate DESC
         """
-
         cursor.execute(sql)
         return cursor.fetchall()
 
@@ -34,6 +33,17 @@ def get_match_types():
             "SELECT MatchTypeID, TypeName FROM dbprog.MatchType ORDER BY MatchTypeID"
         )
         return cursor.fetchall()
+
+def parse_tournament_age(value, label):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        value = value.strip()
+        if value.isascii() and value.isdecimal() and len(value.lstrip("0")) <= 3:
+            value = int(value.lstrip("0") or "0")
+    if type(value) is not int or not 1 <= value <= 120:
+        raise ValueError(f"{label} must be a whole number from 1 to 120.")
+    return value
 
 def create_tournament(
     *,
@@ -49,6 +59,12 @@ def create_tournament(
     rated=False,
     registration_state=None,
 ):
+    """Insert a tournament and let MySQL enforce uniqueness."""
+    min_age = parse_tournament_age(min_age, "Minimum Age")
+    max_age = parse_tournament_age(max_age, "Maximum Age")
+    if min_age is not None and max_age is not None and max_age < min_age:
+        raise ValueError("Maximum Age must be greater than or equal to Minimum Age.")
+
     with connect_db() as conn, conn.cursor() as cursor:
         try:
             cursor.execute(
@@ -75,6 +91,70 @@ def create_tournament(
                 ) from error
             if error.errno == errorcode.ER_NO_REFERENCED_ROW_2:
                 raise ValueError("That match type is no longer available. Select another.") from error
+            raise
+        except Exception:
+            conn.rollback()
+            raise
+
+def get_tournament_directors(tournament_id):
+    with connect_db() as conn, conn.cursor(dictionary=True) as cursor:
+        cursor.execute(
+            """
+            SELECT d.PlayerID AS `Player ID`,
+                   CONCAT(p.FirstName, ' ', p.LastName) AS Director,
+                   CASE WHEN d.DirectorRole = 'chief' THEN 'Chief' ELSE 'Assistant' END AS Role
+            FROM dbprog.Directors d
+            JOIN dbprog.Player p ON p.ID = d.PlayerID
+            WHERE d.TournamentID = %s
+            ORDER BY (d.DirectorRole = 'chief') DESC, p.LastName, p.FirstName, d.PlayerID
+            """,
+            (tournament_id,),
+        )
+        return cursor.fetchall()
+
+def assign_tournament_director(tournament_id, player_id, role):
+    player_id = player_id.strip()
+    if len(player_id) != 8 or not (player_id.isascii() and player_id.isdigit()):
+        raise ValueError("Director Player ID must contain exactly 8 digits.")
+    if role not in ("chief", "assistant"):
+        raise ValueError("Choose Chief or Assistant.")
+
+    with connect_db() as conn, conn.cursor() as cursor:
+        conn.start_transaction()
+        try:
+            cursor.execute(
+                "SELECT TournamentID FROM dbprog.Tournament WHERE TournamentID = %s FOR UPDATE",
+                (tournament_id,),
+            )
+            if cursor.fetchone() is None:
+                raise ValueError("This tournament no longer exists.")
+
+            if role == "chief":
+                cursor.execute(
+                    """
+                    SELECT PlayerID FROM dbprog.Directors
+                    WHERE TournamentID = %s AND DirectorRole = 'chief'
+                    LIMIT 1 FOR UPDATE
+                    """,
+                    (tournament_id,),
+                )
+                if cursor.fetchone() is not None:
+                    raise ValueError("This tournament already has a chief director.")
+
+            cursor.execute(
+                """
+                INSERT INTO dbprog.Directors (PlayerID, TournamentID, DirectorRole)
+                VALUES (%s, %s, %s)
+                """,
+                (player_id, tournament_id, role),
+            )
+            conn.commit()
+        except IntegrityError as error:
+            conn.rollback()
+            if error.errno == errorcode.ER_DUP_ENTRY:
+                raise ValueError("This player is already a director for this tournament.") from error
+            if error.errno == errorcode.ER_NO_REFERENCED_ROW_2:
+                raise ValueError("No player was found with that Player ID.") from error
             raise
         except Exception:
             conn.rollback()

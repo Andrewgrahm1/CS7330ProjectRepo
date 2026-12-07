@@ -10,12 +10,21 @@ from functions.query_functions import (
     get_tournament_names,
     get_tournament_locations,
 )
-from functions.tournament_functions import create_tournament, get_match_types
+from functions.tournament_functions import (
+    assign_tournament_director,
+    create_tournament,
+    get_match_types,
+    get_tournament_directors,
+    get_tournaments,
+    parse_tournament_age,
+)
 
 st.title("Tournament Management")
 st.write("Create and manage chess tournaments.")
 
-search_tab, create_tab = st.tabs(["Tournament Search", "Create Tournament"])
+search_tab, create_tab, directors_tab = st.tabs(
+    ["Tournament Search", "Create Tournament", "Assign Directors"]
+)
 
 with search_tab:
     st.header("Tournament Search")
@@ -69,7 +78,8 @@ with search_tab:
     )
     show_matches = st.checkbox("Display Tournament Matches")
     show_standings = st.checkbox("Display Tournament Standings")
-    search_clicked = st.button("Search Tournaments", use_container_width=True)
+    tournament_details = st.container()
+    search_clicked = st.button("Search Tournaments", width="stretch")
 
     filters = (tournament_name, city, state, date_range)
     previous_filters = st.session_state.get("tournament_search_filters")
@@ -107,71 +117,72 @@ with search_tab:
         st.warning("No matching tournaments found.")
 
     if tournament_results:
-        st.subheader("Matching Tournaments")
+        with tournament_details:
+            st.subheader("Matching Tournaments")
 
-        if len(tournament_results) > 1:
-            selected_tournament_id = st.selectbox(
-                "Select Tournament",
-                options=[t["TournamentID"] for t in tournament_results],
-                format_func=lambda tid: next(
-                    f'{t["TournamentName"]} - {t["StartDate"]} - '
-                    f'{t["City"]}, {display_state(t["State"])}'
-                    for t in tournament_results if t["TournamentID"] == tid
+            if len(tournament_results) > 1:
+                selected_tournament_id = st.selectbox(
+                    "Select Tournament",
+                    options=[t["TournamentID"] for t in tournament_results],
+                    format_func=lambda tid: next(
+                        f'{t["TournamentName"]} - {t["StartDate"]} - '
+                        f'{t["City"]}, {display_state(t["State"])}'
+                        for t in tournament_results if t["TournamentID"] == tid
+                    )
                 )
-            )
-        else:
-            selected_tournament_id = tournament_results[0]["TournamentID"]
+            else:
+                selected_tournament_id = tournament_results[0]["TournamentID"]
 
-        tournament = next(
-            t for t in tournament_results
-            if t["TournamentID"] == selected_tournament_id
-        )
-
-        st.subheader(tournament["TournamentName"])
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.write(f'**Start Date:** {tournament["StartDate"]}')
-            st.write(f'**End Date:** {tournament["EndDate"]}')
-            st.write(f'**Location:** {tournament["City"]}, {display_state(tournament["State"])}')
-
-        with col2:
-            st.write(f'**Match Type:** {tournament["MatchType"]}')
-
-        st.divider()
-
-        st.subheader("Player Restrictions")
-
-        gender_restriction = {
-            "M": "Male",
-            "F": "Female"
-        }.get(tournament["GenderRestriction"], "None")
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.write(
-                f'**Minimum Age:** '
-                f'{tournament["Lower_Age"] or "None"}'
+            tournament = next(
+                t for t in tournament_results
+                if t["TournamentID"] == selected_tournament_id
             )
 
-            st.write(
-                f'**Maximum Age:** '
-                f'{tournament["Upper_Age"] or "None"}'
-            )
+            st.subheader(tournament["TournamentName"])
 
-        with col2:
-            st.write(
-                f'**Gender Restriction:** {gender_restriction}'
-            )
+            col1, col2 = st.columns(2)
 
-            st.write(
-                f'**State Restriction:** '
-                f'{display_state(tournament["StateRestriction"]) or "None"}'
-            )
+            with col1:
+                st.write(f'**Start Date:** {tournament["StartDate"]}')
+                st.write(f'**End Date:** {tournament["EndDate"]}')
+                st.write(f'**Location:** {tournament["City"]}, {display_state(tournament["State"])}')
 
-        st.divider()
+            with col2:
+                st.write(f'**Match Type:** {tournament["MatchType"]}')
+
+            st.divider()
+
+            st.subheader("Player Restrictions")
+
+            gender_restriction = {
+                "M": "Male",
+                "F": "Female"
+            }.get(tournament["GenderRestriction"], "None")
+
+            col1, col2 = st.columns(2)
+
+            with col1:
+                st.write(
+                    f'**Minimum Age:** '
+                    f'{tournament["Lower_Age"] or "None"}'
+                )
+
+                st.write(
+                    f'**Maximum Age:** '
+                    f'{tournament["Upper_Age"] or "None"}'
+                )
+
+            with col2:
+                st.write(
+                    f'**Gender Restriction:** {gender_restriction}'
+                )
+
+                st.write(
+                    f'**State Restriction:** '
+                    f'{display_state(tournament["StateRestriction"]) or "None"}'
+                )
+
+            st.divider()
 
         if show_matches:
             st.subheader("Tournament Matches")
@@ -194,7 +205,7 @@ with search_tab:
 
                     st.dataframe(
                         display_matches,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True
                     )
                 else:
@@ -212,7 +223,7 @@ with search_tab:
                 if standings:
                     st.dataframe(
                         standings,
-                        use_container_width=True,
+                        width="stretch",
                         hide_index=True
                     )
                 else:
@@ -270,8 +281,8 @@ with create_tab:
 
     restrict_age = st.checkbox("Restrict by Age")
 
-    min_age = None
-    max_age = None
+    min_age_text = None
+    max_age_text = None
 
     if restrict_age:
         age_option = st.selectbox(
@@ -280,20 +291,10 @@ with create_tab:
         )
 
         if age_option in ["Minimum Age", "Age Range"]:
-            min_age = st.number_input(
-                "Minimum Age",
-                min_value=1,
-                max_value=120,
-                value=18
-            )
+            min_age_text = st.text_input("Minimum Age", value="18")
 
         if age_option in ["Maximum Age", "Age Range"]:
-            max_age = st.number_input(
-                "Maximum Age",
-                min_value=1,
-                max_value=120,
-                value=30
-            )
+            max_age_text = st.text_input("Maximum Age", value="30")
 
     st.divider()
 
@@ -323,7 +324,7 @@ with create_tab:
 
     submitted = st.button(
         "Create Tournament",
-        use_container_width=True,
+        width="stretch",
         disabled=not match_types,
     )
 
@@ -341,16 +342,10 @@ with create_tab:
         elif match_type_id is None:
             st.error("Please select a match type.")
 
-        elif (
-            restrict_age
-            and min_age is not None
-            and max_age is not None
-            and max_age < min_age
-        ):
-            st.error("Maximum age cannot be lower than minimum age.")
-
         else:
             try:
+                min_age = parse_tournament_age(min_age_text, "Minimum Age")
+                max_age = parse_tournament_age(max_age_text, "Maximum Age")
                 create_tournament(
                     tournament_name=tournament_name,
                     start_date=start_date,
@@ -373,3 +368,60 @@ with create_tab:
                 st.error("Could not save the tournament. Check the Streamlit terminal for details.")
             else:
                 st.success("Tournament created successfully.")
+
+with directors_tab:
+    st.header("Assign Tournament Directors")
+
+    try:
+        director_tournaments = {
+            row["TournamentID"]: row for row in get_tournaments()
+        }
+    except Exception:
+        logging.getLogger(__name__).exception("Could not load tournaments for director assignment")
+        st.error("Could not load tournaments.")
+        director_tournaments = {}
+    else:
+        if not director_tournaments:
+            st.info("Create a tournament before assigning directors.")
+
+    if director_tournaments:
+        director_tournament_id = st.selectbox(
+            "Tournament",
+            list(director_tournaments),
+            index=None,
+            format_func=lambda tid: (
+                f'{director_tournaments[tid]["TournamentName"]} '
+                f'(Start Date: {director_tournaments[tid]["StartDate"]})'
+            ),
+        )
+
+        if director_tournament_id is not None:
+            with st.form(f"assign_director_{director_tournament_id}"):
+                director_player_id = st.text_input("Director Player ID", max_chars=8)
+                director_role = st.selectbox("Director Role", ("Chief", "Assistant"))
+                assign_clicked = st.form_submit_button("Assign Director", width="stretch")
+
+            if assign_clicked:
+                try:
+                    assign_tournament_director(
+                        director_tournament_id, director_player_id, director_role.lower()
+                    )
+                except ValueError as error:
+                    st.error(str(error))
+                except Exception:
+                    logging.getLogger(__name__).exception("Could not assign tournament director")
+                    st.error("Could not assign the director. Check the Streamlit terminal.")
+                else:
+                    st.success(f"{director_role} director assigned.")
+
+            st.subheader("Current Directors")
+            try:
+                directors = get_tournament_directors(director_tournament_id)
+            except Exception:
+                logging.getLogger(__name__).exception("Could not load tournament directors")
+                st.error("Could not load the current directors.")
+            else:
+                if directors:
+                    st.dataframe(directors, width="stretch", hide_index=True)
+                else:
+                    st.info("No directors have been assigned to this tournament.")

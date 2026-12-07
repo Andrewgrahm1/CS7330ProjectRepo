@@ -1,7 +1,7 @@
 ID,Year,City,State
-10101010,2026,Dallas,Texas
-12345678,2020,Dallas,Texas
-12345678,2021,"Los Angeles",California
+10101010,2026,Dallas,TX
+12345678,2020,Dallas,TX
+12345678,2021,"Los Angeles",CA
 90000001,2026,Dallas,TX
 90000002,2026,Austin,TX
 90000003,2026,Houston,TX

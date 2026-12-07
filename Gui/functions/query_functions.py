@@ -43,7 +43,13 @@ def get_tournament_locations():
         cursor.close()
         connection.close()
 
-def search_tournaments(tournament_name=None, city=None, state=None):
+def search_tournaments(
+    tournament_name=None, city=None, state=None, *, range_start=None, range_end=None
+):
+    if (range_start is None) != (range_end is None):
+        raise ValueError("Enter both dates for a tournament date range.")
+    if range_start is not None and range_end < range_start:
+        raise ValueError("The end date cannot be before the start date.")
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
@@ -92,6 +98,10 @@ def search_tournaments(tournament_name=None, city=None, state=None):
                 )
                 params.extend((state_code.lower(), display_state(state_code).lower()))
 
+        if range_start is not None:
+            conditions.append("t.StartDate <= %s AND t.EndDate >= %s")
+            params.extend((range_end, range_start))
+
         if not conditions:
             raise ValueError("Enter at least one search criterion.")
 
@@ -99,6 +109,7 @@ def search_tournaments(tournament_name=None, city=None, state=None):
         sql += " ORDER BY t.StartDate DESC"
 
         cursor.execute(sql, tuple(params))
+
         return cursor.fetchall()
 
     finally:
