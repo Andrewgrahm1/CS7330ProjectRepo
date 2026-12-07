@@ -3,7 +3,7 @@ import io
 from datetime import datetime
 from openpyxl import load_workbook
 from database import connect_db
-
+from functions.helper_functions import normalize_state
 
 DATABASE = "dbprog"
 TABLES = (
@@ -11,9 +11,7 @@ TABLES = (
     "TMatch", "CurrentRating", "RatingHistory"
 )
 
-
 def read_file(uploaded_file):
-    """Read the first worksheet of an Excel file or a CSV with headers."""
     uploaded_file.seek(0)
     if uploaded_file.name.lower().endswith(".xlsx"):
         workbook = load_workbook(uploaded_file, read_only=True, data_only=True)
@@ -42,24 +40,16 @@ def read_file(uploaded_file):
             continue
         if len(row) != len(headers):
             raise ValueError(f"Row {row_number} does not match the header length.")
-        rows.append(tuple(
-            None if value is None or value == "" or
-            (isinstance(value, str) and value.upper() == "NULL")
-            else value
-            for value in row
-        ))
+        rows.append(tuple(None if value == "" else value for value in row))
 
     if not rows:
         raise ValueError("The file contains no data rows.")
     return headers, rows
 
-
 def quote_identifier(name):
     return "`" + name.replace("`", "``") + "`"
 
-
 def bulk_load(table_name, uploaded_file):
-    """Validate live schema, insert all rows, and return inserted count."""
     if table_name not in TABLES:
         raise ValueError("Select a supported project table.")
 
@@ -68,7 +58,6 @@ def bulk_load(table_name, uploaded_file):
     try:
         connection.autocommit = False
         cursor = connection.cursor()
-
         cursor.execute("""
             SELECT TABLE_NAME
             FROM information_schema.TABLES
@@ -77,7 +66,7 @@ def bulk_load(table_name, uploaded_file):
         """, (DATABASE, table_name))
         if cursor.fetchone() is None:
             raise ValueError(f"Table {DATABASE}.{table_name} does not exist.")
-
+        
         cursor.execute("""
             SELECT COLUMN_NAME, DATA_TYPE
             FROM information_schema.COLUMNS
@@ -85,7 +74,6 @@ def bulk_load(table_name, uploaded_file):
             ORDER BY ORDINAL_POSITION
         """, (DATABASE, table_name))
         schema = dict(cursor.fetchall())
-
         headers, rows = read_file(uploaded_file)
         missing = sorted(set(schema) - set(headers))
         unexpected = sorted(set(headers) - set(schema))
@@ -96,6 +84,10 @@ def bulk_load(table_name, uploaded_file):
                 f"Unexpected columns: {', '.join(unexpected) or 'None'}."
             )
 
+        state_columns = {
+            "Registered": {"State"},
+            "Tournament": {"State", "StateRestriction"},
+        }.get(table_name, set())
         converted_rows = []
         for row in rows:
             values = []
@@ -110,9 +102,12 @@ def bulk_load(table_name, uploaded_file):
                         value = value.date()
                     elif data_type in ("varchar", "char", "text"):
                         value = str(value)
+                if column in state_columns:
+                    if column == "StateRestriction" and isinstance(value, str) and value.strip().upper() == "NULL":
+                        value = None
+                    value = normalize_state(value)
                 values.append(value)
             converted_rows.append(tuple(values))
-
         columns = ", ".join(quote_identifier(c) for c in headers)
         placeholders = ", ".join(["%s"] * len(headers))
         query = (
@@ -124,7 +119,6 @@ def bulk_load(table_name, uploaded_file):
         inserted = cursor.rowcount
         connection.commit()
         return inserted
-
     except Exception:
         connection.rollback()
         raise

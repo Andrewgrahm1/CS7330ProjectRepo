@@ -1,9 +1,6 @@
-
 import streamlit as st
 from datetime import date
-
 from functions.tournament_functions import get_tournaments
-
 from functions.match_functions import (
     add_match,
     get_tournament_matches,
@@ -11,12 +8,9 @@ from functions.match_functions import (
     update_match_result
 )
 
-
 st.title("Match Management")
 st.write("Add matches, update results, and view tournament matches.")
 
-
-# Convert optional score inputs into numbers
 def parse_score(score):
     score = score.strip()
 
@@ -34,21 +28,16 @@ def parse_score(score):
     except ValueError:
         raise ValueError("Scores must be valid non-negative numbers.")
 
-
-# Retrieve tournaments
 try:
     tournaments = get_tournaments()
 except Exception as e:
     st.error(f"Could not retrieve tournaments: {e}")
     st.stop()
 
-
 if not tournaments:
     st.info("There are no tournaments available. Create a tournament first.")
     st.stop()
 
-
-# Display tournament name, dates, and match type in dropdowns
 def tournament_label(tournament):
     return (
         f"{tournament['TournamentName']} "
@@ -56,13 +45,11 @@ def tournament_label(tournament):
         f"- {tournament['MatchType']}"
     )
 
-
 add_tab, update_tab, view_tab = st.tabs([
     "Add Match",
     "Update Match",
     "View Matches"
 ])
-
 
 with add_tab:
 
@@ -118,7 +105,7 @@ with add_tab:
 
         submitted = st.form_submit_button(
             "Add Match",
-            use_container_width=True
+            width="stretch"
         )
 
         if submitted:
@@ -150,7 +137,6 @@ with add_tab:
 
                 except Exception as e:
                     st.error(f"Could not add match: {e}")
-
 
 with update_tab:
 
@@ -227,7 +213,7 @@ with update_tab:
                 f"**{opponent}:** {opponent_result[player_result]}"
             )
 
-            if st.button("Update Result", use_container_width=True):
+            if st.button("Update Result", width="stretch"):
 
                 if player_choice == selected_match["HomePlayerName"]:
                     if player_result == "Win":
@@ -256,7 +242,6 @@ with update_tab:
     except Exception as e:
         st.error(f"Could not retrieve or update match: {e}")
 
-
 with view_tab:
 
     st.header("Tournament Matches")
@@ -268,7 +253,7 @@ with view_tab:
         key="view_tournament"
     )
 
-    if st.button("View Matches", use_container_width=True):
+    if st.button("View Matches", width="stretch"):
 
         try:
             matches = get_tournament_matches(
@@ -298,7 +283,7 @@ with view_tab:
 
                 st.dataframe(
                     display_matches,
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True
                 )
 

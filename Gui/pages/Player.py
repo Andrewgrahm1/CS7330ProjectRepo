@@ -1,18 +1,22 @@
 import streamlit as st
 from datetime import date
-#Update to reflect player registeration function name
+from functions.helper_functions import US_STATE_CODES, display_state, normalize_state
 from functions.player_functions import (
     register_player,
     register_existing_player,
-    get_player
+    get_player,
+    update_registration_location,
 )
+
+US_STATES = list(US_STATE_CODES)
 
 st.title("Player Management")
 st.write("Register new players and manage player registration information.")
 
-new_player_tab, registration_tab = st.tabs([
+new_player_tab, registration_tab, reregister_tab = st.tabs([
     "Register New Player",
-    "Previous Regestration"
+    "Previous Registration",
+    "Re-register",
 ])
 
 with new_player_tab:
@@ -66,26 +70,11 @@ with new_player_tab:
             city = st.text_input("City")
 
         with col4:
-            state = st.selectbox("State",
-            [
-                "Alabama", "Alaska", "Arizona", "Arkansas",
-                "California", "Colorado", "Connecticut", "Delaware",
-                "Florida", "Georgia", "Hawaii", "Idaho",
-                "Illinois", "Indiana", "Iowa", "Kansas",
-                "Kentucky", "Louisiana", "Maine", "Maryland",
-                "Massachusetts", "Michigan", "Minnesota", "Mississippi",
-                "Missouri", "Montana", "Nebraska", "Nevada",
-                "New Hampshire", "New Jersey", "New Mexico", "New York",
-                "North Carolina", "North Dakota", "Ohio", "Oklahoma",
-                "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
-                "South Dakota", "Tennessee", "Texas", "Utah",
-                "Vermont", "Virginia", "Washington", "West Virginia",
-                "Wisconsin", "Wyoming"
-            ])
+            state = st.selectbox("State", US_STATES)
 
         submitted = st.form_submit_button(
             "Register Player",
-            use_container_width=True
+            width="stretch"
         )
 
     if submitted:
@@ -157,27 +146,11 @@ with registration_tab:
 
         with col2:
             city = st.text_input("Registration City")
-            state = st.selectbox("Registration State",
-            [
-                            "Alabama", "Alaska", "Arizona", "Arkansas",
-                            "California", "Colorado", "Connecticut", "Delaware",
-                            "Florida", "Georgia", "Hawaii", "Idaho",
-                            "Illinois", "Indiana", "Iowa", "Kansas",
-                            "Kentucky", "Louisiana", "Maine", "Maryland",
-                            "Massachusetts", "Michigan", "Minnesota", "Mississippi",
-                            "Missouri", "Montana", "Nebraska", "Nevada",
-                            "New Hampshire", "New Jersey", "New Mexico", "New York",
-                            "North Carolina", "North Dakota", "Ohio", "Oklahoma",
-                            "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
-                            "South Dakota", "Tennessee", "Texas", "Utah",
-                            "Vermont", "Virginia", "Washington", "West Virginia",
-                            "Wisconsin", "Wyoming"
-                        ]                      
-                                  )
+            state = st.selectbox("Registration State", US_STATES)
 
         submitted = st.form_submit_button(
             "Add Previous Registration",
-            use_container_width=True
+            width="stretch"
         )
 
     if submitted:
@@ -204,3 +177,81 @@ with registration_tab:
 
             except Exception as e:
                 st.error(f"Database error: {e}")
+
+
+with reregister_tab:
+    st.header("View or Update a Registration")
+    lookup_id = st.text_input("Player ID", max_chars=8, key="reregister_player_id").strip()
+
+    if st.button("Look Up Registrations"):
+        st.session_state.pop("reregister_lookup", None)
+
+        if len(lookup_id) != 8 or not (lookup_id.isascii() and lookup_id.isdigit()):
+            st.error("Player ID must contain exactly 8 digits.")
+        else:
+            try:
+                player_rows = get_player(player_id=lookup_id)
+            except Exception:
+                st.error("Could not load registrations. Please try again.")
+            else:
+                if not player_rows:
+                    st.warning("No player was found with that ID.")
+                else:
+                    st.session_state["reregister_lookup"] = (lookup_id, player_rows)
+
+    lookup = st.session_state.get("reregister_lookup")
+
+    if lookup and lookup[0] == lookup_id:
+        player_rows = lookup[1]
+        player = player_rows[0]
+        st.write(f"{player['FirstName']} {player['LastName']}")
+        registrations = {
+            row["Year"]: row for row in player_rows if row["Year"] is not None
+        }
+
+        if not registrations:
+            st.info("This player has no annual registrations.")
+        else:
+            years = sorted(registrations, reverse=True)
+            current_year = str(date.today().year)
+            selected_year = st.selectbox(
+                "Registration Year",
+                years,
+                index=years.index(current_year) if current_year in years else 0,
+                key=f"reregister_year_{lookup_id}",
+            )
+            registration = registrations[selected_year]
+            original_city = registration["City"]
+            original_state = registration["State"]
+            state_name = display_state(original_state)
+
+            with st.form(f"reregister_location_{lookup_id}_{selected_year}"):
+                new_city = st.text_input(
+                    "Registration City", value=original_city, max_chars=50
+                ).strip()
+                new_state = st.selectbox(
+                    "Registration State",
+                    US_STATES,
+                    index=US_STATES.index(state_name) if state_name in US_STATES else None,
+                )
+                save_location = st.form_submit_button("Save Registration Location")
+
+            if save_location:
+                if not new_city or not new_state:
+                    st.error("Enter a registration city and state.")
+                else:
+                    try:
+                        update_registration_location(
+                            lookup_id,
+                            selected_year,
+                            new_city,
+                            new_state,
+                            (original_city, original_state),
+                        )
+                    except ValueError as error:
+                        st.error(str(error))
+                    except Exception:
+                        st.error("Could not save the registration location. Please try again.")
+                    else:
+                        registration.update(City=new_city, State=normalize_state(new_state))
+                        st.success(f"{selected_year} registration saved for {new_city}, {new_state}.")
