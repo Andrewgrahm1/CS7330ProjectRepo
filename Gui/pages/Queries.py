@@ -4,7 +4,8 @@ from functions.query_functions import (
     search_tournaments,
     get_tournament_matches,
     get_tournament_standings,
-    get_tournament_names
+    get_tournament_names,
+    get_tournament_locations
 )
 
 st.title("Database Queries")
@@ -181,13 +182,30 @@ with tournament_tab:
         help="Search for a tournament by typing its name."
     )
 
+    # Retrieve available cities and states for autocomplete
+    try:
+        tournament_cities, tournament_states = get_tournament_locations()
+    except Exception as e:
+        tournament_cities, tournament_states = [], []
+        st.error(f"Could not retrieve tournament locations: {e}")
+
     col1, col2 = st.columns(2)
 
     with col1:
-        city = st.text_input("City")
+        city = st.selectbox(
+            "City",
+            options=tournament_cities,
+            index=None,
+            placeholder="Start typing a city..."
+        )
 
     with col2:
-        state = st.text_input("State")
+        state = st.selectbox(
+            "State",
+            options=tournament_states,
+            index=None,
+            placeholder="Start typing a state..."
+        )
 
     show_matches = st.checkbox("Display Tournament Matches")
     show_standings = st.checkbox("Display Tournament Standings")
@@ -195,15 +213,15 @@ with tournament_tab:
     if st.button("Search Tournaments", use_container_width=True):
         st.session_state["tournament_results"] = []
 
-        if not tournament_name and not city.strip() and not state.strip():
+        if not tournament_name and not city and not state:
             st.warning("Please enter at least one search criterion.")
 
         else:
             try:
                 results = search_tournaments(
                     tournament_name=tournament_name,
-                    city=city.strip() or None,
-                    state=state.strip() or None
+                    city=city,
+                    state=state
                 )
 
                 st.session_state["tournament_results"] = results
@@ -248,8 +266,38 @@ with tournament_tab:
 
         with col2:
             st.write(f'**Match Type:** {tournament["MatchType"]}')
-            st.write(f'**Minimum Age:** {tournament["Lower_Age"]}')
-            st.write(f'**Maximum Age:** {tournament["Upper_Age"]}')
+
+        st.divider()
+
+        st.subheader("Player Restrictions")
+
+        gender_restriction = {
+            "M": "Male",
+            "F": "Female"
+        }.get(tournament["GenderRestriction"], "None")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.write(
+                f'**Minimum Age:** '
+                f'{tournament["Lower_Age"] or "None"}'
+            )
+
+            st.write(
+                f'**Maximum Age:** '
+                f'{tournament["Upper_Age"] or "None"}'
+            )
+
+        with col2:
+            st.write(
+                f'**Gender Restriction:** {gender_restriction}'
+            )
+
+            st.write(
+                f'**State Restriction:** '
+                f'{tournament["StateRestriction"] or "None"}'
+            )
 
         st.divider()
 
