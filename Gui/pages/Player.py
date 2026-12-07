@@ -66,7 +66,22 @@ with new_player_tab:
             city = st.text_input("City")
 
         with col4:
-            state = st.text_input("State")
+            state = st.selectbox("State",
+            [
+                "Alabama", "Alaska", "Arizona", "Arkansas",
+                "California", "Colorado", "Connecticut", "Delaware",
+                "Florida", "Georgia", "Hawaii", "Idaho",
+                "Illinois", "Indiana", "Iowa", "Kansas",
+                "Kentucky", "Louisiana", "Maine", "Maryland",
+                "Massachusetts", "Michigan", "Minnesota", "Mississippi",
+                "Missouri", "Montana", "Nebraska", "Nevada",
+                "New Hampshire", "New Jersey", "New Mexico", "New York",
+                "North Carolina", "North Dakota", "Ohio", "Oklahoma",
+                "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
+                "South Dakota", "Tennessee", "Texas", "Utah",
+                "Vermont", "Virginia", "Washington", "West Virginia",
+                "Wisconsin", "Wyoming"
+            ])
 
         submitted = st.form_submit_button(
             "Register Player",
@@ -142,7 +157,23 @@ with registration_tab:
 
         with col2:
             city = st.text_input("Registration City")
-            state = st.text_input("Registration State")
+            state = st.selectbox("Registration State",
+            [
+                            "Alabama", "Alaska", "Arizona", "Arkansas",
+                            "California", "Colorado", "Connecticut", "Delaware",
+                            "Florida", "Georgia", "Hawaii", "Idaho",
+                            "Illinois", "Indiana", "Iowa", "Kansas",
+                            "Kentucky", "Louisiana", "Maine", "Maryland",
+                            "Massachusetts", "Michigan", "Minnesota", "Mississippi",
+                            "Missouri", "Montana", "Nebraska", "Nevada",
+                            "New Hampshire", "New Jersey", "New Mexico", "New York",
+                            "North Carolina", "North Dakota", "Ohio", "Oklahoma",
+                            "Oregon", "Pennsylvania", "Rhode Island", "South Carolina",
+                            "South Dakota", "Tennessee", "Texas", "Utah",
+                            "Vermont", "Virginia", "Washington", "West Virginia",
+                            "Wisconsin", "Wyoming"
+                        ]                      
+                                  )
 
         submitted = st.form_submit_button(
             "Add Previous Registration",
