@@ -1,23 +1,12 @@
-# Register Player 
-
-# Register Existing Player
-
-# Get Player
-
-
 from database import connect_db
+from functions.helper_functions import normalize_state
 import mysql.connector
 
-
-# Register a completely new player
 def register_player(player_id, first_name, last_name,
                     gender, birthday, year, city, state):
-
     conn = connect_db()
     cursor = conn.cursor()
-
     try:
-        # Insert player information
         sql_player = """
             INSERT INTO Player
             (ID, FirstName, LastName, Gender, Birthday)
@@ -32,7 +21,6 @@ def register_player(player_id, first_name, last_name,
             birthday
         ))
 
-        # Insert the player's registration
         sql_registration = """
             INSERT INTO Registered
             (ID, Year, City, State)
@@ -43,7 +31,7 @@ def register_player(player_id, first_name, last_name,
             player_id,
             str(year),
             city,
-            state
+            normalize_state(state)
         ))
 
         conn.commit()
@@ -63,15 +51,12 @@ def register_player(player_id, first_name, last_name,
         cursor.close()
         conn.close()
 
-
-# Register an existing player for another year
 def register_existing_player(player_id, year, city, state):
 
     conn = connect_db()
     cursor = conn.cursor()
 
     try:
-        # Check that the player exists
         cursor.execute(
             "SELECT ID FROM Player WHERE ID = %s",
             (player_id,)
@@ -80,7 +65,6 @@ def register_existing_player(player_id, year, city, state):
         if cursor.fetchone() is None:
             raise ValueError("Player ID does not exist.")
 
-        # Insert the new registration
         sql = """
             INSERT INTO Registered
             (ID, Year, City, State)
@@ -91,7 +75,7 @@ def register_existing_player(player_id, year, city, state):
             player_id,
             str(year),
             city,
-            state
+            normalize_state(state)
         ))
 
         conn.commit()
@@ -111,8 +95,6 @@ def register_existing_player(player_id, year, city, state):
         cursor.close()
         conn.close()
 
-
-# Retrieve a player's information
 def get_player(player_id=None,player_name = None):
 
     conn = connect_db()
@@ -166,6 +148,44 @@ def get_player(player_id=None,player_name = None):
         cursor.execute(sql, tuple(params))
 
         return cursor.fetchall()
+
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def update_registration_location(player_id, year, city, state, original_location):
+    city = city.strip()
+    state = normalize_state(state)
+    if not city or not state or len(city) > 50 or len(state) > 50:
+        raise ValueError("Enter a city and state of up to 50 characters each.")
+
+    conn = connect_db()
+    cursor = conn.cursor()
+
+    try:
+        cursor.execute(
+            "SELECT City, State FROM Registered WHERE ID = %s AND Year = %s FOR UPDATE",
+            (player_id, str(year)),
+        )
+        current_location = cursor.fetchone()
+        if current_location is None:
+            raise ValueError("That registration no longer exists. Look up the player again.")
+
+        new_location = (city, state)
+        if current_location != new_location:
+            if current_location != original_location:
+                raise ValueError("The registration has changed. Look up the player again.")
+            cursor.execute(
+                "UPDATE Registered SET City = %s, State = %s WHERE ID = %s AND Year = %s",
+                (city, state, player_id, str(year)),
+            )
+
+        conn.commit()
+
+    except Exception:
+        conn.rollback()
+        raise
 
     finally:
         cursor.close()
