@@ -113,7 +113,7 @@ def render_home():
 st.navigation([
     st.Page(render_home, title="Home", default=True),
     st.Page("pages/Player.py", title="Player"),
-    st.Page("pages/Ratings.py", title="Ratings"),
+        st.Page("pages/2_Update_Ratings.py", title="Update Ratings"),
     st.Page("pages/Tournament.py", title="Tournament"),
     st.Page("pages/Match.py", title="Match"),
     st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
