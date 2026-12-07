@@ -222,65 +222,36 @@ with update_tab:
 
             st.subheader("Enter Match Result")
 
+            match_id = selected_match["MatchID"]
             player_choice = st.selectbox(
                 "Choose Player",
-                [
-                    selected_match["HomePlayerName"],
-                    selected_match["RoadPlayerName"]
-                ],
-                key="result_player"
+                ("Home", "Road"),
+                format_func=lambda role: f"{selected_match[f'{role}PlayerName']} ({role.lower()})",
+                key=f"result_player_{match_id}",
             )
+            opponent_role = "Road" if player_choice == "Home" else "Home"
+            player_name = selected_match[f"{player_choice}PlayerName"]
+            opponent_name = selected_match[f"{opponent_role}PlayerName"]
 
-            player_result = st.selectbox(
-                "Select Result",
-                ["Win", "Draw", "Lose"],
-                key="player_result"
+            player_score = st.number_input(
+                f"{player_name}'s score (the {opponent_role.lower()} player gets 1 minus this)",
+                min_value=0.0,
+                max_value=1.0,
+                value=0.5,
+                step=0.5,
+                format="%.2f",
+                key=f"result_score_{match_id}_{player_choice}",
             )
-
-            opponent = (
-                selected_match["RoadPlayerName"]
-                if player_choice == selected_match["HomePlayerName"]
-                else selected_match["HomePlayerName"]
-            )
-
-            opponent_result = {
-                "Win": "Lose",
-                "Draw": "Draw",
-                "Lose": "Win"
-            }
-
-            st.write(
-                f"**{player_choice}:** {player_result}"
-            )
-
-            st.write(
-                f"**{opponent}:** {opponent_result[player_result]}"
-            )
+            opponent_score = 1 - player_score
+            st.caption(f"{opponent_name} will get {opponent_score:g}")
 
             if st.button("Update Result", width="stretch"):
-
-                if player_choice == selected_match["HomePlayerName"]:
-                    if player_result == "Win":
-                        home_score, road_score = 1, 0
-                    elif player_result == "Draw":
-                        home_score, road_score = 0.5, 0.5
-                    else:
-                        home_score, road_score = 0, 1
-
-                else:
-                    if player_result == "Win":
-                        home_score, road_score = 0, 1
-                    elif player_result == "Draw":
-                        home_score, road_score = 0.5, 0.5
-                    else:
-                        home_score, road_score = 1, 0
-
-                update_match_result(
-                    selected_match["MatchID"],
-                    home_score,
-                    road_score
+                home_score, road_score = (
+                    (player_score, opponent_score)
+                    if player_choice == "Home"
+                    else (opponent_score, player_score)
                 )
-
+                update_match_result(match_id, home_score, road_score)
                 st.success("Match result updated successfully!")
 
     except Exception as e:
