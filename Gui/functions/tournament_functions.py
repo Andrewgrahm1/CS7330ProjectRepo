@@ -59,7 +59,6 @@ def create_tournament(
     rated=False,
     registration_state=None,
 ):
-    """Insert a tournament and let MySQL enforce uniqueness."""
     min_age = parse_tournament_age(min_age, "Minimum Age")
     max_age = parse_tournament_age(max_age, "Maximum Age")
     if min_age is not None and max_age is not None and max_age < min_age:
@@ -128,6 +127,20 @@ def assign_tournament_director(tournament_id, player_id, role):
             )
             if cursor.fetchone() is None:
                 raise ValueError("This tournament no longer exists.")
+
+            cursor.execute(
+                """
+                SELECT 1 FROM dbprog.TMatch
+                WHERE TournamentID = %s AND (HomePlayer = %s OR RoadPlayer = %s)
+                LIMIT 1
+                """,
+                (tournament_id, player_id, player_id),
+            )
+            if cursor.fetchone() is not None:
+                raise ValueError(
+                    "This player is already entered in a match for this tournament "
+                    "and cannot be assigned as a director."
+                )
 
             if role == "chief":
                 cursor.execute(

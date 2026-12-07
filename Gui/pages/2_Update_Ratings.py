@@ -1,14 +1,5 @@
-"""
-Update Ratings page (CS 7330 tournament database).
-
-1. Pick a tournament by its name and dates (no IDs shown to the user).
-2. If it has matches without a result: enter the result or remove the match.
-3. Rate it. Shows every match being rated and the ratings after every match.
-   Rating an earlier tournament re-rates any later rated tournament of the same type.
-"""
 import pandas as pd
 import streamlit as st
-
 import ratings
 from database import connect_db
 
@@ -16,22 +7,16 @@ st.title("Update Player Ratings")
 st.write("Choose a tournament and update the players' ratings based on its matches.")
 st.divider()
 
-
 def score_text(x):
     return f"{x:g}"
-
 
 def tournament_label(t):
     dates = str(t["StartDate"])
     if t["EndDate"] != t["StartDate"]:
         dates += f" to {t['EndDate']}"
-    # No rated/not-rated status here: Streamlit doesn't always redraw a keyed
-    # picker's labels, so the status is shown separately under the picker.
     return f"{t['TournamentName']}  ({dates})  ·  {t['TypeName'] or 'no match type'}"
 
-
 def matches_table(matches):
-    """One row per match: the result and both players' ratings before -> after."""
     return pd.DataFrame([{
         "Match": i + 1,
         "Date": str(m["date"]),
@@ -42,9 +27,7 @@ def matches_table(matches):
         "Road rating": f"{m['road_before']} → {m['road_after']}",
     } for i, m in enumerate(matches)])
 
-
 def ratings_after_each_match(matches):
-    """Rating of every player in the tournament after every match (rows = matches)."""
     current = {}
     for m in matches:   # each player's rating going into the tournament
         current.setdefault(m["home_name"], m["home_before"])
@@ -60,7 +43,6 @@ def ratings_after_each_match(matches):
         rows.append(row)
     return pd.DataFrame(rows).set_index("After match")
 
-
 def show_tournament_result(t):
     if not t["matches"]:
         st.write("No matches with a result in this tournament.")
@@ -70,10 +52,6 @@ def show_tournament_result(t):
     st.markdown("**Every player's rating after each match**")
     st.dataframe(ratings_after_each_match(t["matches"]), width="stretch")
 
-
-# ---------------------------------------------------------------------
-# Connect
-# ---------------------------------------------------------------------
 try:
     conn = connect_db()
 except Exception as e:
@@ -81,33 +59,18 @@ except Exception as e:
     st.stop()
 
 try:
-    # -----------------------------------------------------------------
-    # Step 1: choose a tournament
-    # -----------------------------------------------------------------
     st.header("1. Choose a tournament")
     tournaments = ratings.list_tournaments(conn)
     if not tournaments:
         st.info("There are no tournaments in the database yet.")
         st.stop()
 
-    search = st.text_input("Search by tournament name (optional)")
-    shown = [t for t in tournaments if search.lower() in t["TournamentName"].lower()]
-    if not shown:
-        st.warning("No tournament matches that name.")
-        st.stop()
-
-    # The options are tournament IDs so the choice survives a page refresh;
-    # the user only ever sees the label (name, dates, type, status), never the ID.
-    by_id = {t["TournamentID"]: t for t in shown}
+    by_id = {t["TournamentID"]: t for t in tournaments}
     tid = st.selectbox("Tournament", list(by_id),
                        format_func=lambda i: tournament_label(by_id[i]),
                        key="tournament_pick")
     chosen = by_id[tid]
-    st.caption("Status: **rated**" if chosen["Rated"] else "Status: **not rated yet**")
 
-    # -----------------------------------------------------------------
-    # Step 2: matches without a result
-    # -----------------------------------------------------------------
     st.header("2. Matches without a result")
     unfinished = ratings.get_unfinished_matches(conn, tid)
 
@@ -136,9 +99,6 @@ try:
                     ratings.remove_match(conn, m["MatchID"])
                     st.rerun()
 
-    # -----------------------------------------------------------------
-    # Step 3: rate
-    # -----------------------------------------------------------------
     st.header("3. Update ratings")
     if chosen["Rated"]:
         st.info("This tournament has been rated before. Rating it again recalculates "
@@ -157,9 +117,6 @@ try:
     if unfinished:
         st.caption("Deal with the matches without a result first.")
 
-    # -----------------------------------------------------------------
-    # Output
-    # -----------------------------------------------------------------
     saved = st.session_state.get("rating_result")
     if saved and saved[0] == tid:
         result = saved[1]

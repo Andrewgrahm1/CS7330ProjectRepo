@@ -2,7 +2,6 @@ import streamlit as st
 from database import connect_db
 from database_reset import reset_database, hydration_files
 
-
 def render_home():
     st.set_page_config(
         page_title="Database Application",
@@ -20,7 +19,6 @@ def render_home():
 
     if "db_error" not in st.session_state:
         st.session_state.db_error = ""
-
 
     def test_database_connection():
         st.session_state.db_error = ""
@@ -58,7 +56,6 @@ def render_home():
 
     with col2:
         st.success("Application: Running")
-
 
     st.subheader("Database Connection")
 
@@ -109,11 +106,10 @@ def render_home():
         except Exception as exc:
             st.error(str(exc))
 
-
 st.navigation([
     st.Page(render_home, title="Home", default=True),
     st.Page("pages/Player.py", title="Player"),
-        st.Page("pages/2_Update_Ratings.py", title="Update Ratings"),
+    st.Page("pages/2_Update_Ratings.py", title="Ratings", url_path="Ratings"),
     st.Page("pages/Tournament.py", title="Tournament"),
     st.Page("pages/Match.py", title="Match"),
     st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
