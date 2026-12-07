@@ -34,6 +34,15 @@ def register_player(player_id, first_name, last_name,
             normalize_state(state)
         ))
 
+        cursor.execute(
+            """
+            INSERT INTO CurrentRating (PlayerID, MatchTypeID)
+            SELECT %s, MatchTypeID
+            FROM MatchType
+            """,
+            (player_id,),
+        )
+
         conn.commit()
         return True
 

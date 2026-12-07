@@ -150,6 +150,22 @@ with search_tab:
             with col2:
                 st.write(f'**Match Type:** {tournament["MatchType"]}')
 
+                try:
+                    directors = get_tournament_directors(selected_tournament_id)
+                except Exception:
+                    logging.getLogger(__name__).exception("Could not load tournament directors")
+                    st.error("Could not load tournament directors.")
+                else:
+                    chief_director = next(
+                        (row["Director"] for row in directors if row["Role"] == "Chief"),
+                        "None",
+                    )
+                    assistant_directors = [
+                        row["Director"] for row in directors if row["Role"] == "Assistant"
+                    ][:3]
+                    st.write(f"**Chief Director:** {chief_director}")
+                    st.write(f"**Assistant Director(s):** {', '.join(assistant_directors) or 'None'}")
+
             st.divider()
 
             st.subheader("Player Restrictions")

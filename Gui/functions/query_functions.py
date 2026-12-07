@@ -430,13 +430,41 @@ def get_player_rating_history(player_id):
         cursor.close()
         conn.close()
 
-def get_head_to_head_matches(player1_id, player2_id):
+def get_head_to_head_matches(player1_id=None, player2_id=None):
+    if not (player1_id or player2_id):
+        raise ValueError("Enter at least one Player ID.")
+
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
 
     try:
-        sql = """
+        cursor.execute(
+            "SELECT ID FROM Player WHERE ID IN (%s, %s)",
+            (player1_id, player2_id),
+        )
+        registered_ids = {row["ID"] for row in cursor.fetchall()}
+        missing_players = [
+            label
+            for label, player_id in (("Player 1", player1_id), ("Player 2", player2_id))
+            if player_id and player_id not in registered_ids
+        ]
+        if missing_players:
+            fields = " and ".join(missing_players)
+            raise ValueError(f"Enter a valid Player ID for {fields}. No matching player was found.")
+
+        if player1_id and player2_id:
+            match_filter = """
+                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
+                OR (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
+            """
+            params = (player1_id, player2_id, player2_id, player1_id)
+        else:
+            player_id = player1_id or player2_id
+            match_filter = "tm.HomePlayer = %s OR tm.RoadPlayer = %s"
+            params = (player_id, player_id)
+
+        sql = f"""
             SELECT
                 tm.MatchID,
                 tm.MatchDate,
@@ -469,19 +497,13 @@ def get_head_to_head_matches(player1_id, player2_id):
                 ON tm.TournamentID = t.TournamentID
             LEFT JOIN MatchType mt
                 ON t.MatchTypeID = mt.MatchTypeID
-            WHERE
-                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
-                OR
-                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
+            WHERE {match_filter}
             ORDER BY
                 tm.MatchDate,
                 tm.MatchOrder,
                 tm.MatchID
         """
-        cursor.execute(
-            sql,
-            (player1_id, player2_id, player2_id, player1_id)
-        )
+        cursor.execute(sql, params)
         return cursor.fetchall()
 
     finally:

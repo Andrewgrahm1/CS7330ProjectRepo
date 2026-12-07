@@ -68,7 +68,7 @@ def render_home():
     )
 
     if st.session_state.db_status == "connected":
-        st.success("Successfully connected to MySQL!")
+        st.success("Successfully connected to the database.")
 
     elif st.session_state.db_status == "failed":
         st.error(
@@ -91,14 +91,14 @@ def render_home():
         try:
             with st.spinner("Checking CSVs against live table metadata..."):
                 counts, _ = reset_database(mode="validate")
-            st.success("CSV headers and supported data types passed validation. MySQL constraints are checked during the actual reset.")
+            st.success("CSVs Passed Validation.")
             st.table([{"Table": t, "CSV rows": n} for t, n in counts.items()])
         except Exception as exc:
             st.error(str(exc))
 
-    confirmed = st.checkbox("I understand that this replaces all current records in the selected dbprog test tables.", key="confirm_db_reset")
+    confirmed = st.checkbox("I understand that this replaces all current records in the selected dbprog tables.", key="confirm_db_reset")
     reset_data = st.button("Reset Data", disabled=missing or not confirmed)
-    st.caption("Delete and reload records in a single transaction, preserving the live schema.")
+    st.caption("Delete and reload records in a single transaction.")
     if reset_data:
         try:
             with st.spinner("Restoring baseline test data..."):
@@ -112,10 +112,9 @@ def render_home():
 
 st.navigation([
     st.Page(render_home, title="Home", default=True),
-    st.Page("pages/9_Bulk_Load.py", title="Bulk Load"),
-    st.Page("pages/Match.py", title="Match"),
     st.Page("pages/Player.py", title="Player"),
-    st.Page("pages/Queries.py", title="Queries"),
     st.Page("pages/Ratings.py", title="Ratings"),
     st.Page("pages/Tournament.py", title="Tournament"),
+    st.Page("pages/Match.py", title="Match"),
+    st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
 ]).run()

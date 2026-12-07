@@ -3,9 +3,7 @@ from bulk_load import TABLES, bulk_load
 
 st.title("Bulk Load Data")
 st.write("Upload an Excel or CSV file to a table in dbprog.")
-st.caption("The first row must contain every column name from the selected table. "
-           "For Excel, only the first worksheet is loaded. "
-           "Only for testing purposes.")
+st.caption("THIS IS ONLY FOR TESTING PURPOSES.")
 
 with st.form("bulk_load_form"):
     table_name = st.selectbox("Select target table", TABLES)

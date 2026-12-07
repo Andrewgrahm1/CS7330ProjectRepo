@@ -1,4 +1,3 @@
-"""Reset the dbprog test data using live MySQL metadata, not a static SQL file."""
 import csv
 import math
 from datetime import date, datetime, timezone
@@ -13,14 +12,11 @@ TABLES = ("Player", "MatchType", "Registered", "Tournament", "Directors",
           "CurrentRating", "TMatch", "RatingHistory")
 LOCK_NAME = "dbprog.project_reset"
 
-
 def quote(name):
     return "`" + name.replace("`", "``") + "`"
 
-
 def qualified(table):
     return f"{quote(DATABASE)}.{quote(table)}"
-
 
 def hydration_files(data_dir=DATA_DIR):
     folder = Path(data_dir)
@@ -41,7 +37,6 @@ def hydration_files(data_dir=DATA_DIR):
         )
     return files
 
-
 def dependency_order(tables, relationships):
     """relationships: (child schema, child table, parent schema, parent table)."""
     scope = set(tables)
@@ -57,7 +52,6 @@ def dependency_order(tables, relationships):
         return tuple(TopologicalSorter({t: sorted(p) for t, p in parents.items()}).static_order())
     except CycleError as exc:
         raise ValueError("Cyclic/self-referencing foreign keys are not supported by this reset.") from exc
-
 
 def discover_schema(cursor, files):
     cursor.execute("""
@@ -79,7 +73,6 @@ def discover_schema(cursor, files):
           AND (TABLE_SCHEMA = %s OR REFERENCED_TABLE_SCHEMA = %s)
     """, (DATABASE, DATABASE))
     order = dependency_order(files, cursor.fetchall())
-    # Refuse triggers to avoid unintended side effects during DELETE/INSERT.
     cursor.execute("""
         SELECT EVENT_OBJECT_TABLE, TRIGGER_NAME FROM information_schema.TRIGGERS
         WHERE TRIGGER_SCHEMA = %s
@@ -120,7 +113,7 @@ def convert(raw, spec):
             raise ValueError(f"value exceeds {length} characters")
         if charset in {"utf8mb3", "utf8"} and any(ord(c) > 0xffff for c in raw):
             raise ValueError("character not supported by utf8mb3")
-        return raw  # IDs and years stored as VARCHAR retain leading zeroes.
+        return raw
     if dtype in {"tinyint", "smallint", "mediumint", "int", "integer", "bigint", "year"}:
         value = int(raw)
         if dtype == "year" and not 1901 <= value <= 2155 and value != 0:
@@ -157,8 +150,8 @@ def convert(raw, spec):
         return value
     raise ValueError(f"unsupported CSV column type {fulltype}")
 
-
 def load_snapshot(files, columns):
+
     snapshot = {}
     for table, specs in columns.items():
         with files[table].open(encoding="utf-8-sig", newline="") as f:
@@ -181,9 +174,8 @@ def load_snapshot(files, columns):
             snapshot[table] = (tuple(specs), rows)
     return snapshot
 
-
 def backup_database(cursor, order, definitions, backup_root=None):
-    """Capture schema and CSV rows before deletion."""
+
     root = Path(backup_root or Path(__file__).resolve().parent.parent / "Backups")
     root.mkdir(parents=True, exist_ok=True)
     folder = Path(mkdtemp(prefix=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ_"), dir=root))
@@ -200,8 +192,8 @@ def backup_database(cursor, order, definitions, backup_root=None):
     (folder / "BACKUP_COMPLETE.txt").write_text("Backup completed before reset. CSV uses the project's NULL convention.\n", encoding="utf-8")
     return folder
 
-
 def insert_snapshot(cursor, order, snapshot):
+
     counts = {}
     for table in order:
         headers, rows = snapshot[table]
@@ -219,18 +211,14 @@ def insert_snapshot(cursor, order, snapshot):
         counts[table] = actual
     return counts
 
-
 def replace_rows(cursor, order, snapshot):
+
     for table in reversed(order):
         cursor.execute(f"DELETE FROM {qualified(table)}")
     return insert_snapshot(cursor, order, snapshot)
 
-
 def reset_database(mode="data", data_dir=DATA_DIR, backup_root=None):
-    """Replace rows transactionally or validate CSVs without changing data.
 
-    Stop other writers and schema changes before resetting data.
-    """
     if mode not in {"data", "validate"}:
         raise ValueError("Unknown reset mode; use data or validate")
     files = hydration_files(data_dir)
@@ -288,7 +276,7 @@ def reset_database(mode="data", data_dir=DATA_DIR, backup_root=None):
                         cursor.execute("SELECT RELEASE_LOCK(%s)", (LOCK_NAME,))
                         cursor.fetchone()
                 except Exception:
-                    pass  # Closing the connection releases the lock too.
+                    pass
                 finally:
                     cursor.close()
         finally:
