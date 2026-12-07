@@ -33,7 +33,12 @@ def add_match(tournament_id, home_player, road_player, match_date,
             raise ValueError(f"Match Date must be from {start_date} through {end_date}.")
 
         cursor.execute(
-            "SELECT ID, Birthday, Gender FROM Player WHERE ID IN (%s, %s) FOR SHARE",
+            """
+            SELECT ID, Birthday, Gender FROM Player
+            WHERE ID IN (%s, %s)
+            ORDER BY ID
+            FOR UPDATE
+            """,
             (home_player, road_player)
         )
 
@@ -124,6 +129,47 @@ def add_match(tournament_id, home_player, road_player, match_date,
 
         cursor.execute(
             """
+            SELECT PlayerID FROM Directors
+            WHERE TournamentID = %s AND PlayerID IN (%s, %s)
+            FOR SHARE
+            """,
+            (tournament_id, home_player, road_player),
+        )
+        director_ids = {row["PlayerID"] for row in cursor.fetchall()}
+        blocked_roles = [
+            role
+            for role, player_id in (("Home Player", home_player), ("Road Player", road_player))
+            if player_id in director_ids
+        ]
+        if blocked_roles:
+            roles = " and ".join(blocked_roles)
+            raise ValueError(f"Tournament directors cannot play in this tournament. Check {roles}.")
+
+        cursor.execute(
+            """
+            SELECT HomePlayer, RoadPlayer
+            FROM TMatch
+            WHERE MatchDate = %s AND TournamentID <> %s
+              AND (HomePlayer IN (%s, %s) OR RoadPlayer IN (%s, %s))
+            """,
+            (match_date, tournament_id, home_player, road_player, home_player, road_player),
+        )
+        conflicting_player_ids = {
+            row[column]
+            for row in cursor.fetchall()
+            for column in ("HomePlayer", "RoadPlayer")
+        }
+        conflicts = [
+            role
+            for role, player_id in (("Home Player", home_player), ("Road Player", road_player))
+            if player_id in conflicting_player_ids
+        ]
+        if conflicts:
+            roles = " and ".join(conflicts)
+            raise ValueError(f"Already scheduled in another tournament on {match_date}: {roles}.")
+
+        cursor.execute(
+            """
             SELECT COALESCE(MAX(MatchOrder), 0) + 1 AS NextOrder
             FROM TMatch
             WHERE TournamentID = %s
@@ -207,14 +253,12 @@ def get_tournament_matches(tournament_id):
             WHERE tm.TournamentID = %s
             ORDER BY tm.MatchOrder, tm.MatchDate, tm.MatchID
         """
-
         cursor.execute(sql, (tournament_id,))
         return cursor.fetchall()
 
     finally:
         cursor.close()
         conn.close()
-
 
 def get_incomplete_matches(tournament_id):
     conn = connect_db()
@@ -242,14 +286,12 @@ def get_incomplete_matches(tournament_id):
                   )
             ORDER BY tm.MatchOrder, tm.MatchDate, tm.MatchID
         """
-
         cursor.execute(sql, (tournament_id,))
         return cursor.fetchall()
 
     finally:
         cursor.close()
         conn.close()
-
 
 def update_match_result(match_id, home_score, road_score):
     conn = connect_db()
