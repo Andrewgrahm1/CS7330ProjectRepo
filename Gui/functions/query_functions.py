@@ -2,6 +2,46 @@ from database import connect_db
 from datetime import date
 
 
+def get_tournament_names():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT DISTINCT TournamentName
+            FROM dbprog.Tournament
+            ORDER BY TournamentName
+        """)
+
+        return [row[0] for row in cursor.fetchall()]
+
+    finally:
+        cursor.close()
+        connection.close()
+
+def get_tournament_locations():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT DISTINCT City, State
+            FROM dbprog.Tournament
+            ORDER BY City, State
+        """)
+
+        locations = cursor.fetchall()
+
+        cities = sorted(set(row[0] for row in locations))
+        states = sorted(set(row[1] for row in locations))
+
+        return cities, states
+
+    finally:
+        cursor.close()
+        connection.close()
 
 def search_tournaments(tournament_name=None, city=None, state=None):
 
@@ -22,6 +62,7 @@ def search_tournaments(tournament_name=None, city=None, state=None):
                 t.GenderRestriction,
                 t.RatingStatus,
                 t.MatchTypeID,
+                t.StateRestriction,
                 mt.TypeName AS MatchType
             FROM Tournament t
             LEFT JOIN MatchType mt
