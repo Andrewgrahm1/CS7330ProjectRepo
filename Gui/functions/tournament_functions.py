@@ -86,6 +86,21 @@ def parse_tournament_age(value, label):
         raise ValueError(f"{label} must be a whole number from 1 to 120.")
     return value
 
+def get_chief_director_options():
+    with connect_db() as conn, conn.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT ID, FirstName, LastName
+            FROM dbprog.Player
+            ORDER BY LastName, FirstName, ID
+            """
+        )
+        return {
+            player_id: f"{first_name} {last_name} ({player_id})"
+            for player_id, first_name, last_name in cursor.fetchall()
+        }
+
+
 def create_tournament(
     *,
     tournament_name,
@@ -94,19 +109,31 @@ def create_tournament(
     city,
     state,
     match_type_id,
+    chief_director_id,
     min_age=None,
     max_age=None,
     gender=None,
     rated=False,
     registration_state=None,
 ):
+    if not chief_director_id:
+        raise ValueError("Please select a Chief Director.")
+
     min_age = parse_tournament_age(min_age, "Minimum Age")
     max_age = parse_tournament_age(max_age, "Maximum Age")
     if min_age is not None and max_age is not None and max_age < min_age:
         raise ValueError("Maximum Age must be greater than or equal to Minimum Age.")
 
     with connect_db() as conn, conn.cursor() as cursor:
+        conn.start_transaction()
         try:
+            cursor.execute(
+                "SELECT ID FROM dbprog.Player WHERE ID = %s FOR SHARE",
+                (chief_director_id,),
+            )
+            if cursor.fetchone() is None:
+                raise ValueError("The selected Chief Director no longer exists. Select another player.")
+
             cursor.execute(
                 """
                 INSERT INTO dbprog.Tournament (
@@ -121,6 +148,14 @@ def create_tournament(
                     city.strip(), normalize_state(state), max_age, min_age, gender,
                     int(rated), match_type_id, normalize_state(registration_state),
                 ),
+            )
+            tournament_id = cursor.lastrowid
+            cursor.execute(
+                """
+                INSERT INTO dbprog.Directors (PlayerID, TournamentID, DirectorRole)
+                VALUES (%s, %s, 'chief')
+                """,
+                (chief_director_id, tournament_id),
             )
             conn.commit()
         except IntegrityError as error:

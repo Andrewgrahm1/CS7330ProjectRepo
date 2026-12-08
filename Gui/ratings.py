@@ -1,4 +1,5 @@
 import math
+
 START_RATING = 100
 MIN_RATING = 10
 
@@ -189,6 +190,23 @@ def rate_tournament(conn, tournament_id):
 
     return {"type_name": target["TypeName"], "tournaments": log}
 
+def get_all_rating_history(conn):
+    with conn.cursor(dictionary=True) as cursor:
+        cursor.execute("""
+            SELECT m.MatchDate AS Date, rh.PlayerID AS `Player ID`,
+                   CONCAT(p.FirstName, ' ', p.LastName) AS Player,
+                   mt.TypeName AS `Match Type`,
+                   t.TournamentName AS Tournament, m.MatchOrder AS `Match Order`,
+                   rh.RatingBefore AS `Rating Before`, rh.RatingAfter AS `Rating After`
+            FROM RatingHistory rh
+            JOIN Player p ON p.ID = rh.PlayerID
+            JOIN TMatch m ON m.MatchID = rh.MatchID
+            JOIN Tournament t ON t.TournamentID = m.TournamentID
+            JOIN MatchType mt ON mt.MatchTypeID = t.MatchTypeID
+            ORDER BY m.MatchDate, t.TournamentID, m.MatchOrder, m.MatchID, rh.PlayerID
+        """)
+        return cursor.fetchall()
+
 def get_rating(conn, player_id, match_type_id):
     cur = conn.cursor()
     cur.execute("SELECT Rating FROM CurrentRating WHERE PlayerID = %s AND MatchTypeID = %s",
@@ -199,11 +217,11 @@ def get_rating(conn, player_id, match_type_id):
 
 if __name__ == "__main__":
     tests = [
-        ((100, 100, 1, 0), (125, 76)),       
-        ((100, 100, 0.5, 0.5), (100, 101)),  
+        ((100, 100, 1, 0), (125, 76)),
+        ((100, 100, 0.5, 0.5), (100, 101)),
         ((1200, 900, 0.5, 0.5), (1193, 907)),
-        ((12, 100, 0, 1), (10, 119)),        
-        ((2100, 2100, 1, 0), (2105, 2095)),  
+        ((12, 100, 0, 1), (10, 119)),
+        ((2100, 2100, 1, 0), (2105, 2095)),
     ]
     for (rh, rr, hs, rs), expected in tests:
         got = rate_match(rh, rr, hs, rs)
