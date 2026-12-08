@@ -42,7 +42,7 @@ def list_tournaments(conn):
 def get_unfinished_matches(conn, tournament_id):
     cur = conn.cursor(dictionary=True)
     cur.execute("""
-        SELECT m.MatchID, m.MatchDate,
+        SELECT m.MatchID, m.MatchOrder, m.MatchDate,
                m.HomePlayer, CONCAT(h.FirstName, ' ', h.LastName) AS HomeName,
                m.RoadPlayer, CONCAT(r.FirstName, ' ', r.LastName) AS RoadName
         FROM TMatch m
@@ -50,7 +50,7 @@ def get_unfinished_matches(conn, tournament_id):
         JOIN Player r ON r.ID = m.RoadPlayer
         WHERE m.TournamentID = %s
           AND (m.HomePlayerScore IS NULL OR m.RoadPlayerScore IS NULL)
-        ORDER BY m.MatchID
+        ORDER BY m.MatchOrder ASC, m.MatchID ASC
     """, (tournament_id,))
     rows = cur.fetchall()
     cur.close()

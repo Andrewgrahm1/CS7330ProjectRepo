@@ -96,7 +96,8 @@ try:
                        "enter the result or remove the match from the tournament.")
             for m in unfinished:
                 with st.container(border=True):
-                    st.markdown(f"**{m['HomeName']}** (home) vs **{m['RoadName']}** (road), "
+                    st.markdown(f"**Match {m['MatchOrder']}** · "
+                                f"**{m['HomeName']}** (home) vs **{m['RoadName']}** (road), "
                                 f"{m['MatchDate']}")
                     home_score = st.number_input(
                         f"{m['HomeName']}'s score (the road player gets 1 minus this)",
