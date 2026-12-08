@@ -15,7 +15,7 @@ with rate_tab:
 
     tournament_id = st.text_input("Tournament ID")
 
-    if st.button("Check Tournament", width="stretch"):
+    if st.button("Check Tournament", use_container_width=True):
         if not tournament_id:
             st.error("Please enter a Tournament ID.")
         else:
@@ -54,7 +54,7 @@ with rate_tab:
 
     st.divider()
 
-    if st.button("Rate Tournament", width="stretch"):
+    if st.button("Rate Tournament", use_container_width=True):
 
         if not tournament_id:
             st.error("Please enter a Tournament ID.")
@@ -63,6 +63,7 @@ with rate_tab:
             st.info(
                 "Rating calculations will be connected to the database later."
             )
+
 
 with results_tab:
     st.header("Rating Results")

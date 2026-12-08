@@ -29,7 +29,7 @@ def matches_table(matches):
 
 def ratings_after_each_match(matches):
     current = {}
-    for m in matches:   # each player's rating going into the tournament
+    for m in matches:
         current.setdefault(m["home_name"], m["home_before"])
         current.setdefault(m["road_name"], m["road_before"])
     start = {"After match": "Start"}
@@ -58,92 +58,107 @@ except Exception as e:
     st.error(f"Could not connect to the database: {e}")
     st.stop()
 
+history_tab, update_tab = st.tabs(["View Ratings", "Update Ratings"])
+
 try:
-    st.header("1. Choose a tournament")
-    tournaments = ratings.list_tournaments(conn)
-    if not tournaments:
-        st.info("There are no tournaments in the database yet.")
-        st.stop()
-
-    by_id = {t["TournamentID"]: t for t in tournaments}
-    tid = st.selectbox("Tournament", list(by_id),
-                       format_func=lambda i: tournament_label(by_id[i]),
-                       key="tournament_pick")
-    chosen = by_id[tid]
-
-    st.header("2. Matches without a result")
-    unfinished = ratings.get_unfinished_matches(conn, tid)
-
-    if not unfinished:
-        st.success("Every match in this tournament has a result.")
-    else:
-        st.warning(f"{len(unfinished)} match(es) have no result. For each one, either "
-                   "enter the result or remove the match from the tournament.")
-        for m in unfinished:
-            with st.container(border=True):
-                st.markdown(f"**{m['HomeName']}** (home) vs **{m['RoadName']}** (road), "
-                            f"{m['MatchDate']}")
-                c1, c2, c3 = st.columns([2, 1, 1])
-                home_score = c1.number_input(
-                    f"{m['HomeName']}'s score (the road player gets 1 minus this)",
-                    min_value=0.0, max_value=1.0, value=0.5, step=0.5,
-                    key=f"score_{m['MatchID']}")
-                c1.caption(f"{m['RoadName']} will get {score_text(1 - home_score)}")
-                if c2.button("Save result", key=f"save_{m['MatchID']}"):
-                    try:
-                        ratings.set_match_result(conn, m["MatchID"], home_score, 1 - home_score)
-                        st.rerun()
-                    except ValueError as e:
-                        st.error(str(e))
-                if c3.button("Remove match", key=f"remove_{m['MatchID']}"):
-                    ratings.remove_match(conn, m["MatchID"])
-                    st.rerun()
-
-    st.header("3. Update ratings")
-    if chosen["Rated"]:
-        st.info("This tournament has been rated before. Rating it again recalculates "
-                "everything for this match type.")
-
-    if st.button("Update ratings for this tournament", type="primary",
-                 disabled=bool(unfinished)):
+    with history_tab:
+        st.header("Historical Player Ratings")
         try:
-            result = ratings.rate_tournament(conn, tid)
-            st.session_state["rating_result"] = (tid, result)
-            st.rerun()
-        except ValueError as e:
-            st.error(str(e))
-        except Exception as e:
-            st.error(f"Rating failed, nothing was saved: {e}")
-    if unfinished:
-        st.caption("Deal with the matches without a result first.")
+            history = ratings.get_all_rating_history(conn)
+        except Exception as error:
+            st.error(f"Could not load rating history: {error}")
+        else:
+            if history:
+                st.dataframe(history, hide_index=True, width="stretch")
+            else:
+                st.info("No player rating history has been recorded yet.")
 
-    saved = st.session_state.get("rating_result")
-    if saved and saved[0] == tid:
-        result = saved[1]
-        st.divider()
-        st.header("Results")
-        st.write(f"Match type: **{result['type_name']}**. All rated {result['type_name']} "
-                 "tournaments were replayed in date order, starting everyone at 100.")
+    with update_tab:
+        st.header("1. Choose a tournament")
+        tournaments = ratings.list_tournaments(conn)
+        if not tournaments:
+            st.info("There are no tournaments in the database yet.")
+            st.stop()
 
-        this_t = [t for t in result["tournaments"] if t["position"] == "this"]
-        later = [t for t in result["tournaments"] if t["position"] == "later"]
-        earlier = [t for t in result["tournaments"] if t["position"] == "earlier"]
+        by_id = {t["TournamentID"]: t for t in tournaments}
+        tid = st.selectbox("Tournament", list(by_id),
+                           format_func=lambda i: tournament_label(by_id[i]),
+                           key="tournament_pick")
+        chosen = by_id[tid]
 
-        for t in this_t:
-            st.subheader(f"{t['name']} ({t['start']})")
-            show_tournament_result(t)
+        st.header("2. Matches without a result")
+        unfinished = ratings.get_unfinished_matches(conn, tid)
 
-        if later:
-            st.warning(f"{len(later)} later tournament(s) of this type had already been rated, "
-                       "so they were re-rated using the new ratings:")
-            for t in later:
-                st.subheader(f"Re-rated: {t['name']} ({t['start']})")
+        if not unfinished:
+            st.success("Every match in this tournament has a result.")
+        else:
+            st.warning(f"{len(unfinished)} match(es) have no result. For each one, either "
+                       "enter the result or remove the match from the tournament.")
+            for m in unfinished:
+                with st.container(border=True):
+                    st.markdown(f"**{m['HomeName']}** (home) vs **{m['RoadName']}** (road), "
+                                f"{m['MatchDate']}")
+                    c1, c2, c3 = st.columns([2, 1, 1])
+                    home_score = c1.number_input(
+                        f"{m['HomeName']}'s score (the road player gets 1 minus this)",
+                        min_value=0.0, max_value=1.0, value=0.5, step=0.5,
+                        key=f"score_{m['MatchID']}")
+                    c1.caption(f"{m['RoadName']} will get {score_text(1 - home_score)}")
+                    if c2.button("Save result", key=f"save_{m['MatchID']}"):
+                        try:
+                            ratings.set_match_result(conn, m["MatchID"], home_score, 1 - home_score)
+                            st.rerun()
+                        except ValueError as e:
+                            st.error(str(e))
+                    if c3.button("Remove match", key=f"remove_{m['MatchID']}"):
+                        ratings.remove_match(conn, m["MatchID"])
+                        st.rerun()
+
+        st.header("3. Update ratings")
+        if chosen["Rated"]:
+            st.info("This tournament has been rated before. Rating it again recalculates "
+                    "everything for this match type.")
+
+        if st.button("Update ratings for this tournament", type="primary",
+                     disabled=bool(unfinished)):
+            try:
+                result = ratings.rate_tournament(conn, tid)
+                st.session_state["rating_result"] = (tid, result)
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+            except Exception as e:
+                st.error(f"Rating failed, nothing was saved: {e}")
+        if unfinished:
+            st.caption("Deal with the matches without a result first.")
+
+        saved = st.session_state.get("rating_result")
+        if saved and saved[0] == tid:
+            result = saved[1]
+            st.divider()
+            st.header("Results")
+            st.write(f"Match type: **{result['type_name']}**. All rated {result['type_name']} "
+                     "tournaments were replayed in date order, starting everyone at 100.")
+
+            this_t = [t for t in result["tournaments"] if t["position"] == "this"]
+            later = [t for t in result["tournaments"] if t["position"] == "later"]
+            earlier = [t for t in result["tournaments"] if t["position"] == "earlier"]
+
+            for t in this_t:
+                st.subheader(f"{t['name']} ({t['start']})")
                 show_tournament_result(t)
 
-        if earlier:
-            with st.expander(f"Earlier tournaments replayed ({len(earlier)}), results unchanged"):
-                for t in earlier:
-                    st.subheader(f"{t['name']} ({t['start']})")
+            if later:
+                st.warning(f"{len(later)} later tournament(s) of this type had already been rated, "
+                           "so they were re-rated using the new ratings:")
+                for t in later:
+                    st.subheader(f"Re-rated: {t['name']} ({t['start']})")
                     show_tournament_result(t)
+
+            if earlier:
+                with st.expander(f"Earlier tournaments replayed ({len(earlier)}), results unchanged"):
+                    for t in earlier:
+                        st.subheader(f"{t['name']} ({t['start']})")
+                        show_tournament_result(t)
 finally:
     conn.close()

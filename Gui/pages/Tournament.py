@@ -74,7 +74,6 @@ with search_tab:
         value=(),
         min_value=date(1900, 1, 1),
         max_value=date(2100, 12, 31),
-        key="tournament_search_date_range",
         help="Select both dates to find tournaments active during that range.",
     )
     show_matches = st.checkbox("Display Tournament Matches")
