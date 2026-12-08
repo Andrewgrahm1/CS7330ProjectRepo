@@ -98,19 +98,28 @@ try:
                 with st.container(border=True):
                     st.markdown(f"**{m['HomeName']}** (home) vs **{m['RoadName']}** (road), "
                                 f"{m['MatchDate']}")
-                    c1, c2, c3 = st.columns([2, 1, 1])
-                    home_score = c1.number_input(
+                    home_score = st.number_input(
                         f"{m['HomeName']}'s score (the road player gets 1 minus this)",
                         min_value=0.0, max_value=1.0, value=0.5, step=0.5,
                         key=f"score_{m['MatchID']}")
-                    c1.caption(f"{m['RoadName']} will get {score_text(1 - home_score)}")
-                    if c2.button("Save result", key=f"save_{m['MatchID']}"):
+                    st.caption(f"{m['RoadName']} will get {score_text(1 - home_score)}")
+                    save_col, remove_col = st.columns(2)
+                    if save_col.button(
+                        "Save Result",
+                        key=f"save_{m['MatchID']}",
+                        type="primary",
+                        width="stretch",
+                    ):
                         try:
                             ratings.set_match_result(conn, m["MatchID"], home_score, 1 - home_score)
                             st.rerun()
                         except ValueError as e:
                             st.error(str(e))
-                    if c3.button("Remove match", key=f"remove_{m['MatchID']}"):
+                    if remove_col.button(
+                        "Remove Match",
+                        key=f"remove_{m['MatchID']}",
+                        width="stretch",
+                    ):
                         ratings.remove_match(conn, m["MatchID"])
                         st.rerun()
 

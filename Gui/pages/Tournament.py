@@ -15,6 +15,7 @@ from functions.tournament_functions import (
     create_match_type,
     create_tournament,
     get_match_types,
+    get_chief_director_options,
     get_tournament_directors,
     get_tournaments,
     parse_tournament_age,
@@ -272,6 +273,29 @@ with create_tab:
 
     st.divider()
 
+    st.subheader("Chief Director")
+
+    try:
+        director_options = get_chief_director_options()
+    except MySQLError:
+        logging.getLogger(__name__).exception("Could not load chief director options")
+        director_options = {}
+        st.error("Could not load players for Chief Director.")
+    else:
+        if not director_options:
+            st.info("Register a player before creating a tournament.")
+
+    chief_director_id = st.selectbox(
+        "Select Chief Director",
+        options=list(director_options),
+        index=None,
+        format_func=director_options.__getitem__,
+        placeholder="Search by player name or ID",
+        disabled=not director_options,
+    )
+
+    st.divider()
+
     st.subheader("Match Type")
 
     try:
@@ -341,7 +365,7 @@ with create_tab:
     submitted = st.button(
         "Create Tournament",
         width="stretch",
-        disabled=not match_types,
+        disabled=not match_types or not director_options,
     )
 
     if submitted:
@@ -354,6 +378,9 @@ with create_tab:
 
         elif not city.strip() or not state:
             st.error("Please enter the tournament location.")
+
+        elif chief_director_id is None:
+            st.error("Please select a Chief Director.")
 
         elif match_type_id is None:
             st.error("Please select a match type.")
@@ -369,6 +396,7 @@ with create_tab:
                     city=city,
                     state=state,
                     match_type_id=match_type_id,
+                    chief_director_id=chief_director_id,
                     min_age=min_age,
                     max_age=max_age,
                     gender={"Male": "M", "Female": "F"}.get(gender),
