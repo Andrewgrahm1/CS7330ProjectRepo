@@ -1,95 +1,115 @@
 import streamlit as st
 
-st.title("Ratings Management")
-st.write("Calculate and update player ratings for tournaments.")
+from database import connect_db
+from functions.tournament_functions import get_tournaments
+from functions.rating_database import (
+    preview_tournament_ratings,
+    rate_tournament
+)
 
-rate_tab, results_tab = st.tabs([
-    "Rating Tournament",
-    "Rating Results"
-])
 
-with rate_tab:
+st.title("Tournament Ratings")
 
-    st.header("Rate a Tournament")
-    st.write("Select a tournament to calculate its player rating changes.")
+st.write(
+    "Select a tournament to preview and update player ratings."
+)
 
-    tournament_id = st.text_input("Tournament ID")
 
-    if st.button("Check Tournament", width="stretch"):
-        if not tournament_id:
-            st.error("Please enter a Tournament ID.")
-        else:
-            st.success("Tournament selected.")
-            st.info("The database will check whether all matches have results.")
+# Retrieve tournaments
+conn = connect_db()
 
-    st.divider()
+try:
+    tournaments = get_tournaments()
 
-    st.subheader("Incomplete Matches")
-
-    st.write(
-        "If the tournament contains matches without results, "
-        "choose how you would like to handle them."
-    )
-
-    incomplete_action = st.radio(
-        "How would you like to proceed?",
-        [
-            "Enter missing match results",
-            "Remove incomplete matches"
-        ]
-    )
-
-    if incomplete_action == "Enter missing match results":
-
-        st.info(
-            "Incomplete matches will be displayed here so their results "
-            "can be entered."
-        )
+    if not tournaments:
+        st.warning("No tournaments found.")
 
     else:
+        # Create tournament selection options
+        tournament_options = {
+            f"{t['TournamentName']} - {t['StartDate']} (ID: {t['TournamentID']})":
+                t["TournamentID"]
+            for t in tournaments
+        }
 
-        st.warning(
-            "Incomplete matches will be removed before rating the tournament."
+        selected_name = st.selectbox(
+            "Select Tournament",
+            list(tournament_options.keys())
         )
 
-    st.divider()
+        tournament_id = tournament_options[selected_name]
 
-    if st.button("Rate Tournament", width="stretch"):
+        # Preview ratings
+        if st.button("Preview Ratings", use_container_width=True):
 
-        if not tournament_id:
-            st.error("Please enter a Tournament ID.")
+            try:
+                preview = preview_tournament_ratings(
+                    conn,
+                    tournament_id
+                )
 
-        else:
-            st.info(
-                "Rating calculations will be connected to the database later."
-            )
+                st.session_state["rating_preview"] = preview
+                st.session_state["rating_tournament_id"] = tournament_id
 
-with results_tab:
-    st.header("Rating Results")
+            except Exception as e:
+                st.error(str(e))
 
-    st.write(
-        "View the rating changes for players after each match."
-    )
+        # Display preview
+        preview = st.session_state.get("rating_preview")
 
-    search_tournament = st.text_input(
-        "Tournament ID",
-        key="results_tournament_id"
-    )
+        if (
+            preview is not None
+            and st.session_state.get("rating_tournament_id") == tournament_id
+        ):
 
-    if st.button("View Rating Results"):
+            st.subheader("Rating Preview")
 
-        if not search_tournament:
-            st.warning("Please enter a Tournament ID.")
+            for match in preview["matches"]:
 
-        else:
-            st.info(
-                "Rating results will be retrieved from the database."
-            )
+                st.write(
+                    f"**{match['TournamentName']} — "
+                    f"Match {match['MatchID']}**"
+                )
 
-    st.divider()
+                col1, col2 = st.columns(2)
 
-    st.subheader("Match-by-Match Rating Changes")
+                with col1:
+                    st.write(
+                        f"{match['HomePlayerName']}: "
+                        f"{match['HomeRatingBefore']} → "
+                        f"**{match['HomeRatingAfter']}**"
+                    )
 
-    st.write(
-        "The rating progression for each player will appear here."
-    )
+                with col2:
+                    st.write(
+                        f"{match['RoadPlayerName']}: "
+                        f"{match['RoadRatingBefore']} → "
+                        f"**{match['RoadRatingAfter']}**"
+                    )
+
+
+            # Confirm rating update
+            if st.button(
+                "Confirm and Save Ratings",
+                type="primary",
+                use_container_width=True
+            ):
+
+                try:
+                    result = rate_tournament(
+                        conn,
+                        tournament_id
+                    )
+
+                    st.success("Ratings successfully updated!")
+
+                    st.session_state.pop("rating_preview", None)
+                    st.session_state.pop("rating_tournament_id", None)
+
+                    st.rerun()
+
+                except Exception as e:
+                    st.error(f"Could not update ratings: {e}")
+
+finally:
+    conn.close()
