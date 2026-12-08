@@ -22,7 +22,6 @@ def get_tournaments():
         """
         cursor.execute(sql)
         return cursor.fetchall()
-
     finally:
         cursor.close()
         conn.close()
@@ -33,6 +32,48 @@ def get_match_types():
             "SELECT MatchTypeID, TypeName FROM dbprog.MatchType ORDER BY MatchTypeID"
         )
         return cursor.fetchall()
+
+def lock_rating_catalog(cursor):
+    cursor.execute("SELECT GET_LOCK(%s, %s)", ("dbprog.rating_catalog", 10))
+    if cursor.fetchone()[0] != 1:
+        raise ValueError("Player or match type setup is busy. Please try again.")
+
+def create_match_type(type_name):
+    type_name = type_name.strip()
+    if not type_name or len(type_name) > 100:
+        raise ValueError("Enter a match type name from 1 to 100 characters.")
+
+    with connect_db() as conn, conn.cursor() as cursor:
+        try:
+            lock_rating_catalog(cursor)
+            cursor.execute("SELECT 1 FROM dbprog.MatchType WHERE TypeName = %s LIMIT 1", (type_name,))
+            if cursor.fetchone() is not None:
+                raise ValueError("A match type with that name already exists.")
+
+            cursor.execute("SELECT COALESCE(MAX(MatchTypeID), 0) + 1 FROM dbprog.MatchType")
+            match_type_id = cursor.fetchone()[0]
+            cursor.execute(
+                "INSERT INTO dbprog.MatchType (MatchTypeID, TypeName) VALUES (%s, %s)",
+                (match_type_id, type_name),
+            )
+            cursor.execute(
+                """
+                INSERT INTO dbprog.CurrentRating (PlayerID, MatchTypeID)
+                SELECT ID, %s FROM dbprog.Player
+                """,
+                (match_type_id,),
+            )
+            player_count = cursor.rowcount
+            conn.commit()
+            return player_count
+        except IntegrityError as error:
+            conn.rollback()
+            if error.errno == errorcode.ER_DUP_ENTRY:
+                raise ValueError("The match type could not be created because its name or ID is already in use.") from error
+            raise
+        except Exception:
+            conn.rollback()
+            raise
 
 def parse_tournament_age(value, label):
     if value is None:
