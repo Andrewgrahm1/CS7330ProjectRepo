@@ -1,9 +1,55 @@
 from database import connect_db
 from datetime import date
+from functions.helper_functions import display_state, normalize_state
 
+def get_tournament_names():
 
+    connection = connect_db()
+    cursor = connection.cursor()
 
-def search_tournaments(tournament_name=None, city=None, state=None):
+    try:
+        cursor.execute("""
+            SELECT DISTINCT TournamentName
+            FROM dbprog.Tournament
+            ORDER BY TournamentName
+        """)
+
+        return [row[0] for row in cursor.fetchall()]
+
+    finally:
+        cursor.close()
+        connection.close()
+
+def get_tournament_locations():
+
+    connection = connect_db()
+    cursor = connection.cursor()
+
+    try:
+        cursor.execute("""
+            SELECT DISTINCT City, State
+            FROM dbprog.Tournament
+            ORDER BY City, State
+        """)
+
+        locations = cursor.fetchall()
+
+        cities = sorted(set(row[0] for row in locations))
+        states = sorted({display_state(row[1]) for row in locations if row[1]})
+
+        return cities, states
+
+    finally:
+        cursor.close()
+        connection.close()
+
+def search_tournaments(
+    tournament_name=None, city=None, state=None, *, range_start=None, range_end=None
+):
+    if (range_start is None) != (range_end is None):
+        raise ValueError("Enter both dates for a tournament date range.")
+    if range_start is not None and range_end < range_start:
+        raise ValueError("The end date cannot be before the start date.")
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
@@ -22,6 +68,7 @@ def search_tournaments(tournament_name=None, city=None, state=None):
                 t.GenderRestriction,
                 t.RatingStatus,
                 t.MatchTypeID,
+                t.StateRestriction,
                 mt.TypeName AS MatchType
             FROM Tournament t
             LEFT JOIN MatchType mt
@@ -40,8 +87,20 @@ def search_tournaments(tournament_name=None, city=None, state=None):
             params.append(f"%{city}%")
 
         if state:
-            conditions.append("t.State LIKE %s")
-            params.append(f"%{state}%")
+            try:
+                state_code = normalize_state(state)
+            except ValueError:
+                conditions.append("LOWER(TRIM(t.State)) = %s")
+                params.append(state.strip().lower())
+            else:
+                conditions.append(
+                    "LOWER(TRIM(REGEXP_REPLACE(t.State, '[[:space:]]+', ' '))) IN (%s, %s)"
+                )
+                params.extend((state_code.lower(), display_state(state_code).lower()))
+
+        if range_start is not None:
+            conditions.append("t.StartDate <= %s AND t.EndDate >= %s")
+            params.extend((range_end, range_start))
 
         if not conditions:
             raise ValueError("Enter at least one search criterion.")
@@ -57,14 +116,10 @@ def search_tournaments(tournament_name=None, city=None, state=None):
         cursor.close()
         conn.close()
 
-
-
-
 def get_tournament_matches(tournament_id):
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
-
     try:
         sql = """
             SELECT
@@ -72,45 +127,32 @@ def get_tournament_matches(tournament_id):
                 tm.MatchOrder,
                 tm.MatchDate,
                 t.MatchTypeID,
-
                 tm.HomePlayer AS HomePlayerID,
                 CONCAT(h.FirstName, ' ', h.LastName) AS HomePlayerName,
-
                 tm.RoadPlayer AS RoadPlayerID,
                 CONCAT(r.FirstName, ' ', r.LastName) AS RoadPlayerName,
-
                 tm.HomePlayerScore,
                 tm.RoadPlayerScore
-
             FROM TMatch tm
-
             JOIN Tournament t
                 ON tm.TournamentID = t.TournamentID
-
             JOIN Player h
                 ON tm.HomePlayer = h.ID
-
             JOIN Player r
                 ON tm.RoadPlayer = r.ID
-
             WHERE tm.TournamentID = %s
-
             ORDER BY
                 tm.MatchOrder,
                 tm.MatchDate,
                 tm.MatchID
         """
-
         cursor.execute(sql, (tournament_id,))
-
         return cursor.fetchall()
 
     finally:
         cursor.close()
         conn.close()
 
-
-# Calculate tournament standings
 def get_tournament_standings(tournament_id):
 
     matches = get_tournament_matches(tournament_id)
@@ -122,7 +164,6 @@ def get_tournament_standings(tournament_id):
 
     standings = {}
 
-    # Create an entry for every player in the tournament
     for match in matches:
 
         players = [
@@ -145,7 +186,6 @@ def get_tournament_standings(tournament_id):
         home_score = match["HomePlayerScore"]
         road_score = match["RoadPlayerScore"]
 
-        # Ignore matches without results
         if home_score is None or road_score is None:
             continue
 
@@ -168,26 +208,20 @@ def get_tournament_standings(tournament_id):
             standings[home_id]["Points"] += 1
             standings[road_id]["Points"] += 1
 
-    # Retrieve current ratings for the tournament's match type
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
 
     try:
         player_ids = list(standings.keys())
-
         placeholders = ", ".join(["%s"] * len(player_ids))
-
         sql = f"""
             SELECT PlayerID, Rating
             FROM CurrentRating
             WHERE MatchTypeID = %s
             AND PlayerID IN ({placeholders})
         """
-
         cursor.execute(sql, (match_type_id, *player_ids))
-
         ratings = cursor.fetchall()
-
         for rating in ratings:
             player_id = rating["PlayerID"]
             standings[player_id]["Current Rating"] = rating["Rating"]
@@ -196,7 +230,6 @@ def get_tournament_standings(tournament_id):
         cursor.close()
         conn.close()
 
-    # Sort by points, then current rating
     results = list(standings.values())
 
     results.sort(
@@ -213,7 +246,6 @@ def get_player_ratings(player_id):
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
-
     try:
         sql = """
             SELECT
@@ -227,26 +259,20 @@ def get_player_ratings(player_id):
         """
 
         cursor.execute(sql, (player_id,))
-
         return cursor.fetchall()
 
     finally:
         cursor.close()
         conn.close()
 
-
-# Get overall match statistics for a player
 def get_player_match_statistics(player_id):
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
-
     try:
         sql = """
             SELECT
-
                 COUNT(*) AS TotalMatches,
-
                 SUM(
                     CASE
                         WHEN HomePlayerScore IS NOT NULL
@@ -254,7 +280,6 @@ def get_player_match_statistics(player_id):
                         THEN 1 ELSE 0
                     END
                 ) AS CompletedMatches,
-
                 SUM(
                     CASE
                         WHEN HomePlayerScore IS NULL
@@ -262,7 +287,6 @@ def get_player_match_statistics(player_id):
                         THEN 1 ELSE 0
                     END
                 ) AS IncompleteMatches,
-
                 SUM(
                     CASE
                         WHEN HomePlayer = %s
@@ -272,7 +296,6 @@ def get_player_match_statistics(player_id):
                         THEN 1 ELSE 0
                     END
                 ) AS Wins,
-
                 SUM(
                     CASE
                         WHEN HomePlayerScore IS NOT NULL
@@ -281,7 +304,6 @@ def get_player_match_statistics(player_id):
                         THEN 1 ELSE 0
                     END
                 ) AS Ties,
-
                 SUM(
                     CASE
                         WHEN HomePlayer = %s
@@ -291,9 +313,7 @@ def get_player_match_statistics(player_id):
                         THEN 1 ELSE 0
                     END
                 ) AS Losses
-
             FROM TMatch
-
             WHERE HomePlayer = %s
             OR RoadPlayer = %s
         """
@@ -304,8 +324,6 @@ def get_player_match_statistics(player_id):
         )
 
         result = cursor.fetchone()
-
-        # Convert possible NULL values to zero
         return {
             key: int(value) if value is not None else 0
             for key, value in result.items()
@@ -315,15 +333,12 @@ def get_player_match_statistics(player_id):
         cursor.close()
         conn.close()
 
-
-# Get monthly historical ratings for a player
 def get_player_rating_history(player_id):
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
 
     try:
-        # Find the player's earliest registration year
         cursor.execute(
             """
             SELECT MIN(Year) AS FirstYear
@@ -334,13 +349,10 @@ def get_player_rating_history(player_id):
         )
 
         registration = cursor.fetchone()
-
         if not registration or not registration["FirstYear"]:
             return []
 
         start_year = int(registration["FirstYear"])
-
-        # Get all available match types
         cursor.execute(
             """
             SELECT MatchTypeID, TypeName
@@ -349,10 +361,7 @@ def get_player_rating_history(player_id):
             """
         )
 
-        match_types = cursor.fetchall()
-
-        # Get this player's rating history
-        
+        match_types = cursor.fetchall()        
         sql = """
             SELECT
                 rh.RatingAfter,
@@ -360,18 +369,13 @@ def get_player_rating_history(player_id):
                 tm.MatchDate,
                 tm.MatchOrder,
                 tm.MatchID
-
             FROM RatingHistory rh
-
             JOIN TMatch tm
                 ON rh.MatchID = tm.MatchID
-
             JOIN Tournament t
                 ON tm.TournamentID = t.TournamentID
-
             WHERE rh.PlayerID = %s
             AND rh.RatingAfter IS NOT NULL
-
             ORDER BY
                 tm.MatchDate,
                 tm.MatchOrder,
@@ -379,30 +383,22 @@ def get_player_rating_history(player_id):
         """
 
         cursor.execute(sql, (player_id,))
-
         history = cursor.fetchall()
-
-        # Initial rating for every match type
         current_ratings = {
             mt["MatchTypeID"]: 100
             for mt in match_types
         }
 
         results = []
-
         today = date.today()
-
         year = start_year
         month = 1
-
         history_index = 0
 
-        # Generate one row for each month
         while (year, month) <= (today.year, today.month):
 
             snapshot_date = date(year, month, 1)
 
-            # Apply all rated matches before the first day
             while history_index < len(history):
 
                 match = history[history_index]
@@ -411,7 +407,6 @@ def get_player_rating_history(player_id):
                     break
 
                 current_ratings[match["MatchTypeID"]] = match["RatingAfter"]
-
                 history_index += 1
 
             row = {
@@ -423,7 +418,6 @@ def get_player_rating_history(player_id):
 
             results.append(row)
 
-            # Move to the next month
             if month == 12:
                 month = 1
                 year += 1
@@ -436,77 +430,80 @@ def get_player_rating_history(player_id):
         cursor.close()
         conn.close()
 
+def get_head_to_head_matches(player1_id=None, player2_id=None):
+    if not (player1_id or player2_id):
+        raise ValueError("Enter at least one Player ID.")
 
-# Get chronological head-to-head matches between two players
-def get_head_to_head_matches(player1_id, player2_id):
 
     conn = connect_db()
     cursor = conn.cursor(dictionary=True)
 
     try:
-        sql = """
+        cursor.execute(
+            "SELECT ID FROM Player WHERE ID IN (%s, %s)",
+            (player1_id, player2_id),
+        )
+        registered_ids = {row["ID"] for row in cursor.fetchall()}
+        missing_players = [
+            label
+            for label, player_id in (("Player 1", player1_id), ("Player 2", player2_id))
+            if player_id and player_id not in registered_ids
+        ]
+        if missing_players:
+            fields = " and ".join(missing_players)
+            raise ValueError(f"Enter a valid Player ID for {fields}. No matching player was found.")
+
+        if player1_id and player2_id:
+            match_filter = """
+                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
+                OR (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
+            """
+            params = (player1_id, player2_id, player2_id, player1_id)
+        else:
+            player_id = player1_id or player2_id
+            match_filter = "tm.HomePlayer = %s OR tm.RoadPlayer = %s"
+            params = (player_id, player_id)
+
+        sql = f"""
             SELECT
                 tm.MatchID,
                 tm.MatchDate,
                 tm.MatchOrder,
-
                 t.TournamentName,
                 t.MatchTypeID,
                 mt.TypeName AS MatchType,
-
                 tm.HomePlayer AS HomePlayerID,
                 CONCAT(h.FirstName, ' ', h.LastName) AS HomePlayer,
-
                 tm.RoadPlayer AS RoadPlayerID,
                 CONCAT(r.FirstName, ' ', r.LastName) AS RoadPlayer,
-
                 tm.HomePlayerScore,
                 tm.RoadPlayerScore,
-
                 CASE
                     WHEN tm.HomePlayerScore IS NULL
                       OR tm.RoadPlayerScore IS NULL
                     THEN 'Incomplete'
-
                     WHEN tm.HomePlayerScore > tm.RoadPlayerScore
                     THEN CONCAT(h.FirstName, ' ', h.LastName, ' won')
-
                     WHEN tm.HomePlayerScore < tm.RoadPlayerScore
                     THEN CONCAT(r.FirstName, ' ', r.LastName, ' won')
-
                     ELSE 'Tie'
                 END AS Result
-
             FROM TMatch tm
-
             JOIN Player h
                 ON tm.HomePlayer = h.ID
-
             JOIN Player r
                 ON tm.RoadPlayer = r.ID
-
             JOIN Tournament t
                 ON tm.TournamentID = t.TournamentID
-
             LEFT JOIN MatchType mt
                 ON t.MatchTypeID = mt.MatchTypeID
-
-            WHERE
-                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
-                OR
-                (tm.HomePlayer = %s AND tm.RoadPlayer = %s)
-
+            WHERE {match_filter}
             ORDER BY
                 tm.MatchDate,
                 tm.MatchOrder,
                 tm.MatchID
         """
-
-        cursor.execute(
-            sql,
-            (player1_id, player2_id, player2_id, player1_id)
-        )
-
+        cursor.execute(sql, params)
         return cursor.fetchall()
 
     finally:
