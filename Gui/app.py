@@ -9,9 +9,7 @@ def render_home():
     )
 
     st.title("CS 7330 Tournament Database Application Project")
-
     st.write("GROUP 11: Andrew Graham, Arati Kakde, Emmanuel Layade, Sebastian Hahsler")
-
     st.divider()
 
     if "db_status" not in st.session_state:
@@ -112,5 +110,5 @@ st.navigation([
     st.Page("pages/2_Update_Ratings.py", title="Ratings", url_path="Ratings"),
     st.Page("pages/Tournament.py", title="Tournament"),
     st.Page("pages/Match.py", title="Match"),
-    st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
+    ##st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
 ]).run()
