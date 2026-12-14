@@ -11,7 +11,7 @@ You will need Python 3.11 or newer, MySQL Server 8.0, and a copy of this reposit
 
 ```bash
 git clone https://github.com/Andrewgrahm1/CS7330ProjectRepo.git
-cd CS7330ProjectRepo
+cd CS7330ProjectRepo/Startup
 pip install -r requirements.txt
 ```
 
