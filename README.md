@@ -30,30 +30,30 @@ streamlit run Gui/app.py
 ## User Manual
 
 - **Home**
-- Application Status - Show current statuses of Gui and connection to database.
-- Database Connection - Button to attempt a live connection to database.
-- Reset Database - Button to Validate Hydration Files and when validated can reset the data for the database using the CSV files as a baseline.
+  - Application Status - Show current statuses of Gui and connection to database.
+  - Database Connection - Button to attempt a live connection to database.
+  - Reset Database - Button to Validate Hydration Files and when validated can reset the data for the database using the CSV files as a baseline.
 
 - **Player**
-- Player Search - Able to search player to view by Player ID or Player Name (First and Last) or both.
-- Register a New Player - Able to register a new player using 8 digit Player ID and initial Registration Information.
-- Re-register - Able to modify a players registration information for a year.
-- Add Registration - Able to add additional registrations for a player for previous or additional years.
+  - Player Search - Able to search player to view by Player ID or Player Name (First and Last) or both.
+  - Register a New Player - Able to register a new player using 8 digit Player ID and initial Registration Information.
+  - Re-register - Able to modify a players registration information for a year.
+  - Add Registration - Able to add additional registrations for a player for previous or additional years.
 
 - **Ratings**
-- View Ratings - Able to view historical player ratings.
-- Update Ratings - Able to select a Tournament and fill in or remove any additional matches without result. Finally update any ratings for the tournament.
+  - View Ratings - Able to view historical player ratings.
+  - Update Ratings - Able to select a Tournament and fill in or remove any additional matches without result. Finally update any ratings for the tournament.
 
 - **Tournament**
-- Tournament Search - Able to search a Tournament by name, city, state, and data range. Additionally display tournament matches and standings.
-- Create Tournament - Able to create a tournament using tournament name, date range, city, state, chief director, match type, and restrictions. **Tournament must be created first before match section**
-- Assign Directors - Able to choose a tournament and assign chief or assistant directors and view already assigned directors to a tournament.
-- Match Types - Able to view and create new match types of tournaments.
+  - Tournament Search - Able to search a Tournament by name, city, state, and data range. Additionally display tournament matches and standings.
+  - Create Tournament - Able to create a tournament using tournament name, date range, city, state, chief director, match type, and restrictions. **Tournament must be created first before match section**
+  - Assign Directors - Able to choose a tournament and assign chief or assistant directors and view already assigned directors to a tournament.
+  - Match Types - Able to view and create new match types of tournaments.
 
 - **Match**
-- View Matches - Able to select a tournament and view the matches for the tournament
-- View Head to Head - Able to put in 1 or both players and search all matches that player(s) will be participating in
-- Add Match - Able to create a match using home and road player IDs and match date. Additionally you have the option to put in float result into the record. Finally at the bottom it displays all current matches in the tournament.
-- Update Match - Able to select a tournament and update any incomplete matches in the tournament.
+  - View Matches - Able to select a tournament and view the matches for the tournament
+  - View Head to Head - Able to put in 1 or both players and search all matches that player(s) will be participating in
+  - Add Match - Able to create a match using home and road player IDs and match date. Additionally you have the option to put in float result into the record. Finally at the bottom it displays all current matches in the tournament.
+  - Update Match - Able to select a tournament and update any incomplete matches in the tournament.
 
 Once user is ready to stop using the Gui they can go back into the console and press CTRL + C to stop the app.
