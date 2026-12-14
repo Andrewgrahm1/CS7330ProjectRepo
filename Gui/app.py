@@ -110,5 +110,5 @@ st.navigation([
     st.Page("pages/2_Update_Ratings.py", title="Ratings", url_path="Ratings"),
     st.Page("pages/Tournament.py", title="Tournament"),
     st.Page("pages/Match.py", title="Match"),
-    ##st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"),
+    ##st.Page("pages/9_Bulk_Load.py", title="Bulk Load (Testing)"), ## Uncomment this line to test with bulk load functionality
 ]).run()
